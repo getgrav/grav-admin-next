@@ -311,7 +311,7 @@ import { formReadonly } from '../readonly';
 
 		uppy.on('upload-error', (file, error, request) => {
 			const message = uploadErrorMessage(error, request as XMLHttpRequest | undefined, serverPageMessage);
-			toast.error(`Failed to upload ${file?.name ?? 'file'}: ${message}`);
+			toast.error(file ? i18n.t('ADMIN_NEXT.MEDIA.UPLOAD_FAILED', { filename: file.name ?? '', message }) : message);
 		});
 
 		uppy.on('complete', () => {

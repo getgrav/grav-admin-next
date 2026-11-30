@@ -2,7 +2,7 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { Rss } from 'lucide-svelte';
 	import { getDashboardData } from '$lib/dashboard/context';
-	import { formatDate } from '$lib/dashboard/format';
+	import { timeAgo } from '$lib/utils/time-ago';
 
 	let { size = 'md' } = $props();
 	const data = getDashboardData();
@@ -22,7 +22,7 @@
 					<div class="min-w-0 flex-1">
 						<p class="text-[0.75rem] font-medium text-foreground group-hover:text-primary-text">{item.title}</p>
 					</div>
-					<span class="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">{formatDate(item.date)}</span>
+					<span class="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">{timeAgo(item.date, i18n.t)}</span>
 				</a>
 			{/each}
 		</div>

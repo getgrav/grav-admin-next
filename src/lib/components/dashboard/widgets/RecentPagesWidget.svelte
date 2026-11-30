@@ -4,7 +4,7 @@
 	import { pageEditUrl } from '$lib/utils/pageEditUrl';
 	import { Clock } from 'lucide-svelte';
 	import { getDashboardData } from '$lib/dashboard/context';
-	import { formatDate } from '$lib/dashboard/format';
+	import { timeAgo } from '$lib/utils/time-ago';
 
 	let { size = 'sm' } = $props();
 	const data = getDashboardData();
@@ -29,7 +29,7 @@
 						<div class="truncate text-[0.6875rem] text-muted-foreground">{pg.route}</div>
 					</div>
 					<div class="flex shrink-0 items-center gap-2">
-						<span class="text-[0.6875rem] tabular-nums text-muted-foreground">{formatDate(pg.modified)}</span>
+						<span class="text-[0.6875rem] tabular-nums text-muted-foreground">{timeAgo(pg.modified, i18n.t)}</span>
 						{#if pg.published}
 							<div class="h-1.5 w-1.5 rounded-full bg-emerald-500"></div>
 						{:else}

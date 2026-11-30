@@ -14,6 +14,7 @@
 	import TranslationBadges from '$lib/components/ui/TranslationBadges.svelte';
 	import PageStatusIndicator from '$lib/components/pages/PageStatusIndicator.svelte';
 	import { pageStatusToggleLabel } from '$lib/utils/pageStatus';
+	import { timeAgo } from '$lib/utils/time-ago';
 	import { contentLang } from '$lib/stores/contentLang.svelte';
 	import { toast } from 'svelte-sonner';
 	import {
@@ -206,20 +207,6 @@
 			},
 			load: bootstrapFolder,
 		});
-	}
-
-	function formatDate(dateStr: string): string {
-		const date = new Date(dateStr);
-		const now = new Date();
-		const diff = now.getTime() - date.getTime();
-		const minutes = Math.floor(diff / 60000);
-		const hours = Math.floor(diff / 3600000);
-		const days = Math.floor(diff / 86400000);
-		if (minutes < 1) return 'just now';
-		if (minutes < 60) return `${minutes}m ago`;
-		if (hours < 24) return `${hours}h ago`;
-		if (days < 7) return `${days}d ago`;
-		return date.toLocaleDateString();
 	}
 
 	let prevLang = lang;
@@ -858,7 +845,7 @@
 					</div>
 
 					<div class="hidden w-20 text-end text-[0.6875rem] text-muted-foreground sm:block">
-						{formatDate(page.modified)}
+						{timeAgo(page.modified, i18n.t)}
 					</div>
 
 					{#if (onCopy && pageCan(page, 'update')) || (onDelete && pageCan(page, 'delete'))}

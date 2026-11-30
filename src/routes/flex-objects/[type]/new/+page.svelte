@@ -49,7 +49,7 @@
 	// usable fallbacks renders to nothing, so we drop back to "New {Type}".
 	const newTitle = $derived.by(() => {
 		const template = directory?.edit?.title?.template;
-		const fallbackTitle = `New ${directory?.title ?? type}`;
+		const fallbackTitle = i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.TITLE', { type: directory?.title ?? type });
 		if (!template) return fallbackTitle;
 		const rendered = renderFlexTitle(template, null).trim();
 		return rendered || fallbackTitle;

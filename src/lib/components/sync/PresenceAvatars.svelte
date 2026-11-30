@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Peer } from '$lib/sync/SyncProvider';
+	import { i18n } from '$lib/stores/i18n.svelte';
 
 	interface Props {
 		peers: Peer[];
@@ -31,7 +32,7 @@
 </script>
 
 {#if others.length > 0}
-	<div class="flex items-center gap-1.5" aria-label={`${others.length} collaborator${others.length === 1 ? '' : 's'}`}>
+	<div class="flex items-center gap-1.5" aria-label={i18n.t('ADMIN_NEXT.SYNC.COLLABORATORS', { count: others.length })}>
 		<div class="flex -space-x-2">
 			{#each visible as p (p.clientId)}
 				<span

@@ -60,7 +60,7 @@
 			name: type,
 			type: 'selectize',
 			label: type.charAt(0).toUpperCase() + type.slice(1),
-			placeholder: `Add ${type}...`,
+			placeholder: i18n.t('ADMIN_NEXT.FIELDS.TAXONOMY_PLACEHOLDER', { name: type }),
 			options: taxonomyOptions(taxonomyMap[type] ?? []),
 			validate: { type: 'array' }
 		};

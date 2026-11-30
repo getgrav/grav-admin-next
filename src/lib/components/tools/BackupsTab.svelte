@@ -7,6 +7,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import { canWrite } from '$lib/utils/permissions';
+	import { timeAgo } from '$lib/utils/time-ago';
 	import { Download, Trash2, Plus, Loader2 } from 'lucide-svelte';
 
 	const canManageBackups = $derived(canWrite('system'));
@@ -49,9 +50,9 @@
 	});
 	const usageLabel = $derived(() => {
 		if (!purge) return '';
-		if (purge.trigger === 'space') return `Using ${formatSize(totalSize)} of ${purge.max_backups_space} GB`;
-		if (purge.trigger === 'number') return `${totalCount} of ${purge.max_backups_count} backups`;
-		if (purge.trigger === 'time') return `Keeping last ${purge.max_backups_time} days`;
+		if (purge.trigger === 'space') return i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.USAGE_SPACE', { used: formatSize(totalSize), max: purge.max_backups_space });
+		if (purge.trigger === 'number') return i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.USAGE_COUNT', { count: totalCount, max: purge.max_backups_count });
+		if (purge.trigger === 'time') return i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.USAGE_TIME', { days: purge.max_backups_time });
 		return '';
 	});
 
@@ -111,20 +112,7 @@
 	}
 
 	function relativeTime(dateStr: string | null): string {
-		if (!dateStr) return '—';
-		const diff = Date.now() - new Date(dateStr).getTime();
-		const secs = Math.floor(diff / 1000);
-		if (secs < 60) return `${secs} secs`;
-		const mins = Math.floor(secs / 60);
-		if (mins < 60) return `${mins} min${mins > 1 ? 's' : ''}`;
-		const hrs = Math.floor(mins / 60);
-		if (hrs < 24) return `${hrs} hr${hrs > 1 ? 's' : ''}`;
-		const days = Math.floor(hrs / 24);
-		if (days < 7) return `${days} day${days > 1 ? 's' : ''}`;
-		const weeks = Math.floor(days / 7);
-		if (weeks < 5) return `${weeks} wk${weeks > 1 ? 's' : ''}`;
-		const months = Math.floor(days / 30);
-		return `${months} mo${months > 1 ? 's' : ''}`;
+		return dateStr ? timeAgo(dateStr, i18n.t) : '—';
 	}
 
 	onMount(load);
@@ -242,8 +230,8 @@
 <ConfirmModal
 	open={!!confirmDelete}
 	title={i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.DELETE_BACKUP')}
-	message={`Delete backup "${confirmDelete}"? This cannot be undone.`}
-	confirmLabel="Delete"
+	message={i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.DELETE_CONFIRM', { name: confirmDelete ?? '' })}
+	confirmLabel={i18n.t('ADMIN_NEXT.DELETE')}
 	variant="destructive"
 	onconfirm={handleDelete}
 	oncancel={() => { confirmDelete = null; }}

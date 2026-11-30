@@ -2,7 +2,8 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { Activity } from 'lucide-svelte';
 	import { getDashboardData } from '$lib/dashboard/context';
-	import { formatDate, renderInlineMarkdown } from '$lib/dashboard/format';
+	import { renderInlineMarkdown } from '$lib/dashboard/format';
+	import { timeAgo } from '$lib/utils/time-ago';
 	import type { Notification } from '$lib/api/endpoints/dashboard';
 
 	let { size = 'md' } = $props();
@@ -61,5 +62,5 @@
 			{@html renderInlineMarkdown(notif.message)}
 		</p>
 	</div>
-	<span class="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">{formatDate(notif.date)}</span>
+	<span class="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">{timeAgo(notif.date, i18n.t)}</span>
 {/snippet}

@@ -7,6 +7,7 @@
 	import type { BlueprintField } from '$lib/api/endpoints/blueprints';
 	import { Button } from '$lib/components/ui/button';
 	import { formReadonly } from '../readonly';
+	import { timeAgo } from '$lib/utils/time-ago';
 	import {
 		Play, Loader2, CheckCircle2, XCircle, AlertTriangle,
 		Activity, Webhook, Terminal, Clock, FastForward, X
@@ -120,14 +121,8 @@
 	}
 
 	function relativeAge(seconds: number | null): string {
-		if (seconds === null) return 'Never';
-		if (seconds < 60) return `${seconds} second(s) ago`;
-		const mins = Math.floor(seconds / 60);
-		if (mins < 60) return `${mins} minute(s) ago`;
-		const hrs = Math.floor(mins / 60);
-		if (hrs < 24) return `${hrs} hour(s) ago`;
-		const days = Math.floor(hrs / 24);
-		return `${days} day(s) ago`;
+		if (seconds === null) return i18n.t('ADMIN_NEXT.FIELDS.CRON_STATUS.NEVER');
+		return timeAgo(Date.now() - seconds * 1000, i18n.t);
 	}
 
 	function cronToHuman(expr: string | null | undefined): string {

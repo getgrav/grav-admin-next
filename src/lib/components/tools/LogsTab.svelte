@@ -285,7 +285,9 @@
 		{/if}
 
 		<span class="ms-auto text-xs text-muted-foreground">
-			{total.toLocaleString()} entries{search ? ` matching "${search}"` : ''}
+			{search
+				? i18n.t('ADMIN_NEXT.TOOLS.LOGS.ENTRY_COUNT_MATCHING', { count: total, search })
+				: i18n.t('ADMIN_NEXT.TOOLS.LOGS.ENTRY_COUNT', { count: total })}
 		</span>
 	</div>
 
@@ -295,7 +297,9 @@
 			<div class="p-8 text-center text-sm text-muted-foreground">{i18n.t('ADMIN_NEXT.TOOLS.LOGS.LOADING_LOGS')}</div>
 		{:else if entries.length === 0}
 			<div class="p-8 text-center text-sm text-muted-foreground">
-				{search ? `No log entries matching "${search}".` : 'No log entries found.'}
+				{search
+					? i18n.t('ADMIN_NEXT.TOOLS.LOGS.NO_ENTRIES_MATCHING', { search })
+					: i18n.t('ADMIN_NEXT.TOOLS.LOGS.NO_ENTRIES')}
 			</div>
 		{:else}
 			<div class="overflow-x-auto">

@@ -3,7 +3,8 @@
 	import { Archive, Download, Plus, Loader2 } from 'lucide-svelte';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { getDashboardData } from '$lib/dashboard/context';
-	import { formatDate, formatBytes } from '$lib/dashboard/format';
+	import { formatBytes } from '$lib/dashboard/format';
+	import { timeAgo } from '$lib/utils/time-ago';
 
 	let { size = 'sm' } = $props();
 	const data = getDashboardData();
@@ -40,7 +41,7 @@
 			{#each backups.slice(0, max) as backup}
 				<div class="flex items-center gap-3 px-4 py-2">
 					<div class="min-w-0 flex-1">
-						<div class="text-[0.75rem] font-medium text-foreground">{formatDate(backup.date)}</div>
+						<div class="text-[0.75rem] font-medium text-foreground">{timeAgo(backup.date, i18n.t)}</div>
 						<div class="text-[0.6875rem] text-muted-foreground">{formatBytes(backup.size)}</div>
 					</div>
 					<a href="{auth.serverUrl}{auth.apiPrefix}/system/backups/{encodeURIComponent(backup.filename)}/download?token={auth.accessToken}"
