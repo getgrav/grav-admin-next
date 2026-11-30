@@ -3,6 +3,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { resolveSiteUrl } from '$lib/utils/site-url';
 	import { mediaManager } from '$lib/stores/mediaManager.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
 	import RetinaBadge from './RetinaBadge.svelte';
 	import {
 		Folder, FileVideo2, FileAudio, FileText, FileArchive,
@@ -94,10 +95,12 @@
 		<div class="w-full text-center">
 			<div class="truncate text-[0.8125rem] font-medium text-foreground">{props.folder.name}</div>
 			<div class="text-[0.6875rem] text-muted-foreground">
-				{props.folder.file_count} file{props.folder.file_count !== 1 ? 's' : ''}
-				{#if props.folder.children_count > 0}
-					, {props.folder.children_count} folder{props.folder.children_count !== 1 ? 's' : ''}
-				{/if}
+				{props.folder.children_count > 0
+					? i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.FILE_AND_FOLDER_COUNT', {
+							files: props.folder.file_count,
+							folders: props.folder.children_count,
+						})
+					: i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.FILE_COUNT', { count: props.folder.file_count })}
 			</div>
 		</div>
 	</div>

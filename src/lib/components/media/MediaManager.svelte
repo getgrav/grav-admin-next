@@ -114,7 +114,7 @@
 
 		uppy.on('upload-error', (file, error, request) => {
 			const message = uploadErrorMessage(error, request as XMLHttpRequest | undefined, serverPageMessage);
-			toast.error(`Failed to upload ${file?.name ?? 'file'}: ${message}`);
+			toast.error(file ? i18n.t('ADMIN_NEXT.MEDIA.UPLOAD_FAILED', { filename: file.name ?? '', message }) : message);
 		});
 
 		uppy.on('complete', (result) => {
@@ -211,13 +211,15 @@
 			toast.success(i18n.t('ADMIN_NEXT.TOASTS.FOLDER_CREATED', { name: newFolderName.trim() }));
 			newFolderModalOpen = false;
 		} catch (err) {
-			toast.error(`Failed to create folder: ${err instanceof Error ? err.message : 'Unknown error'}`);
+			toast.error(i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.CREATE_FOLDER_FAILED', {
+				detail: err instanceof Error ? err.message : String(err),
+			}));
 		}
 	}
 
 	function handleDeleteFile(file: MediaItem) {
 		deleteTarget = file;
-		deleteMessage = `Delete "${file.filename}"? This cannot be undone.`;
+		deleteMessage = i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.DELETE_FILE_CONFIRM', { name: file.filename });
 		bulkDeleting = false;
 		deleteModalOpen = true;
 	}
@@ -225,7 +227,7 @@
 	function handleDeleteSelected() {
 		const count = mediaManager.selectedFiles.size;
 		deleteTarget = null;
-		deleteMessage = `Delete ${count} selected file${count !== 1 ? 's' : ''}? This cannot be undone.`;
+		deleteMessage = i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.DELETE_SELECTED_CONFIRM', { count });
 		bulkDeleting = true;
 		deleteModalOpen = true;
 	}
@@ -245,7 +247,9 @@
 				toast.success(i18n.t('ADMIN_NEXT.TOASTS.FILE_DELETED', { name: deleteTarget.filename }));
 			}
 		} catch (err) {
-			toast.error(`Delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+			toast.error(i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.DELETE_FAILED', {
+				detail: err instanceof Error ? err.message : String(err),
+			}));
 		}
 	}
 
@@ -359,7 +363,7 @@
 						{#each [...uploadProgress] as [id, pct]}
 							<div class="space-y-1">
 								<div class="flex items-center justify-between text-xs text-muted-foreground">
-									<span class="truncate">{uppy?.getFile(id)?.name ?? 'Uploading...'}</span>
+									<span class="truncate">{uppy?.getFile(id)?.name ?? i18n.t('ADMIN_NEXT.MEDIA.UPLOADING')}</span>
 									<span>{pct}%</span>
 								</div>
 								<div class="h-1.5 overflow-hidden rounded-full bg-secondary">
@@ -410,7 +414,7 @@
 	open={deleteModalOpen}
 	title={i18n.t('ADMIN_NEXT.DELETE')}
 	message={deleteMessage}
-	confirmLabel="Delete"
+	confirmLabel={i18n.t('ADMIN_NEXT.DELETE')}
 	variant="destructive"
 	onconfirm={confirmDelete}
 	oncancel={() => deleteModalOpen = false}
@@ -428,8 +432,8 @@
 			<h3 class="text-base font-semibold text-foreground">{i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.NEW_FOLDER')}</h3>
 			<p class="mt-1 text-xs text-muted-foreground">
 				{mediaManager.currentPath
-					? `Create in ${mediaManager.currentPath}/`
-					: 'Create in root'}
+					? i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.CREATE_IN_PATH', { path: mediaManager.currentPath })
+					: i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.CREATE_IN_ROOT')}
 			</p>
 			<input
 				class="mt-4 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

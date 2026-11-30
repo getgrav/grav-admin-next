@@ -1404,9 +1404,9 @@
 				}
 				accessDenied = true;
 			} else if (status === 404) {
-				error = `Page not found: ${route}`;
+				error = i18n.t('ADMIN_NEXT.PAGES.EDIT.PAGE_NOT_FOUND', { route });
 			} else {
-				error = 'Failed to load page';
+				error = i18n.t('ADMIN_NEXT.PAGES.EDIT.FAILED_TO_LOAD_PAGE');
 			}
 		} finally {
 			if (gen === loadGeneration) {
@@ -2217,9 +2217,9 @@
 				autoSaveEnabled={prefs.autoSaveEnabled}
 			/>
 			{#if prefs.autoSaveEnabled && prefs.autoSaveToolbarUndo && autoSave.canUndo}
-				<Button variant="outline" size="sm" class="px-2 lg:px-3" title="Undo" onclick={() => autoSave.undo()}>
+				<Button variant="outline" size="sm" class="px-2 lg:px-3" title={i18n.t('ADMIN_NEXT.UNDO')} onclick={() => autoSave.undo()}>
 					<Undo2 size={14} />
-					<span class="hidden lg:inline">Undo</span>
+					<span class="hidden lg:inline">{i18n.t('ADMIN_NEXT.UNDO')}</span>
 				</Button>
 			{/if}
 			<!-- Context panel triggers (e.g., revisions) -->
@@ -2239,8 +2239,8 @@
 			<button
 				class="hidden h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:inline-flex"
 				onclick={() => prefs.pageSidebarCollapsed = !prefs.pageSidebarCollapsed}
-				title={prefs.pageSidebarCollapsed ? 'Show side panel' : 'Hide side panel'}
-				aria-label={prefs.pageSidebarCollapsed ? 'Show side panel' : 'Hide side panel'}
+				title={prefs.pageSidebarCollapsed ? i18n.t('ADMIN_NEXT.PAGES.EDIT.SHOW_SIDE_PANEL') : i18n.t('ADMIN_NEXT.PAGES.EDIT.HIDE_SIDE_PANEL')}
+				aria-label={prefs.pageSidebarCollapsed ? i18n.t('ADMIN_NEXT.PAGES.EDIT.SHOW_SIDE_PANEL') : i18n.t('ADMIN_NEXT.PAGES.EDIT.HIDE_SIDE_PANEL')}
 			>
 				{#if prefs.pageSidebarCollapsed}
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2329,7 +2329,7 @@
 
 	<div class="relative z-0 space-y-4 px-6 pb-6">
 		{#if accessDenied}
-		<AccessDenied message="You don't have permission to view this page." />
+		<AccessDenied message={i18n.t('ADMIN_NEXT.PAGES.EDIT.NO_PERMISSION_TO_VIEW')} />
 	{:else if error}
 		<div class="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800/50 dark:bg-red-950/30 dark:text-red-300">
 			<AlertCircle size={16} />
@@ -2389,7 +2389,7 @@
 				{#if prefs.editorMode === 'expert'}
 					<!-- Expert mode tabs -->
 					<Tabs
-						items={[{ id: 'content', label: 'Content' }, { id: 'advanced', label: 'Advanced' }]}
+						items={[{ id: 'content', label: i18n.t('ADMIN_NEXT.CONTENT') }, { id: 'advanced', label: i18n.t('ADMIN_NEXT.ADVANCED') }]}
 						active={expertTab}
 						onchange={(id) => { expertTab = id as 'content' | 'advanced'; }}
 					/>
@@ -2559,7 +2559,7 @@
 					<!-- Fallback when no blueprint is available -->
 					<div class="rounded-lg border border-border bg-card p-4">
 						<label class="label">
-							<span class="text-sm font-medium text-foreground">Title</span>
+							<span class="text-sm font-medium text-foreground">{i18n.t('ADMIN_NEXT.TITLE')}</span>
 							<input
 								type="text"
 								class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -2662,16 +2662,16 @@
 
 						<!-- Page details -->
 						<div class="flex justify-between">
-							<dt class="text-muted-foreground">Route</dt>
+							<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_ROUTE')}</dt>
 							<dd class="max-w-[140px] truncate font-medium text-foreground" title={pageData.route}>{pageData.route}</dd>
 						</div>
 						<div class="flex justify-between">
-							<dt class="text-muted-foreground">Slug</dt>
+							<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_SLUG')}</dt>
 							<dd class="font-medium text-foreground">{pageData.slug}</dd>
 						</div>
 						{#if pageData.folder}
 							<div class="flex justify-between">
-								<dt class="text-muted-foreground">Folder</dt>
+								<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_FOLDER')}</dt>
 								<dd class="max-w-[140px] truncate font-mono text-[0.75rem] font-medium text-foreground" title={pageData.folder}>{pageData.folder}</dd>
 							</div>
 						{/if}
@@ -2687,7 +2687,7 @@
 						{/if}
 						{#if pageData.order}
 							<div class="flex justify-between">
-								<dt class="text-muted-foreground">Order</dt>
+								<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_ORDER')}</dt>
 								<dd class="font-medium text-foreground">{pageData.order}</dd>
 							</div>
 						{/if}
@@ -2697,7 +2697,7 @@
 						<!-- Dates -->
 						{#if pageData.date}
 							<div class="flex justify-between">
-								<dt class="text-muted-foreground">Date</dt>
+								<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_DATE')}</dt>
 								<dd class="font-medium text-foreground">{new Date(pageData.date).toLocaleDateString()}</dd>
 							</div>
 						{/if}
@@ -2837,8 +2837,11 @@
 <ConfirmModal
 	open={confirmSyncOpen}
 	title={i18n.t('ADMIN_NEXT.PAGES.EDIT.RESET_TRANSLATION')}
-	message={`This will overwrite all ${contentLang.getLanguageName(contentLang.activeLang)} content and header fields with the ${contentLang.getLanguageName(pendingSyncSource)} version. You can then re-translate the content.`}
-	confirmLabel="Reset"
+	message={i18n.t('ADMIN_NEXT.PAGES.EDIT.RESET_TRANSLATION_CONFIRM', {
+		target: contentLang.getLanguageName(contentLang.activeLang),
+		source: contentLang.getLanguageName(pendingSyncSource),
+	})}
+	confirmLabel={i18n.t('ADMIN_NEXT.PAGES.EDIT.RESET')}
 	variant="destructive"
 	onconfirm={confirmSync}
 	oncancel={() => { confirmSyncOpen = false; }}

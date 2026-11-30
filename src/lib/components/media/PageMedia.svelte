@@ -281,7 +281,7 @@
 				return;
 			}
 			const message = uploadErrorMessage(error, request as XMLHttpRequest | undefined, serverPageMessage);
-			toast.error(`Failed to upload ${file?.name ?? 'file'}: ${message}`);
+			toast.error(file ? i18n.t('ADMIN_NEXT.MEDIA.UPLOAD_FAILED', { filename: file.name ?? '', message }) : message);
 		});
 
 		uppy.on('complete', async () => {
@@ -664,7 +664,7 @@
 					onclick={() => fileInputEl?.click()}
 				>
 					<ImagePlus size={13} />
-					Add
+					{i18n.t('ADMIN_NEXT.ADD')}
 				</button>
 			{/if}
 		</div>
@@ -728,7 +728,7 @@
 				{#each [...uploadProgress] as [id, pct]}
 					<div class="space-y-1">
 						<div class="flex items-center justify-between text-xs text-muted-foreground">
-							<span class="truncate">{uppy?.getFile(id)?.name ?? 'Uploading...'}</span>
+							<span class="truncate">{uppy?.getFile(id)?.name ?? i18n.t('ADMIN_NEXT.MEDIA.UPLOADING')}</span>
 							<span>{pct}%</span>
 						</div>
 						<div class="h-1.5 overflow-hidden rounded-full bg-secondary">

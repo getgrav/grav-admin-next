@@ -918,7 +918,7 @@
 			previewPage = null;
 		}}
 	>
-		Pages
+		{i18n.t('ADMIN_NEXT.PAGES.TITLE')}
 	</button>
 	{#each breadcrumb as crumb, i}
 		<DirectionalIcon name="chevron-forward" size={11} class="text-muted-foreground/50" />
@@ -1196,7 +1196,7 @@
 						</div>
 						<Button size="sm" onclick={() => onEdit(pageApiRoute(previewPage!))} class="shrink-0">
 							<ExternalLink size={13} />
-							Edit
+							{i18n.t('ADMIN_NEXT.EDIT')}
 						</Button>
 					</div>
 
@@ -1280,7 +1280,7 @@
 						{/if}
 						{#if previewPage.order}
 							<div class="flex justify-between">
-								<dt class="text-muted-foreground">Order</dt>
+								<dt class="text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.INFO_ORDER')}</dt>
 								<dd class="text-foreground">{previewPage.order}</dd>
 							</div>
 						{/if}
@@ -1345,7 +1345,7 @@
 					<!-- Media -->
 					{#if previewPage.media && previewPage.media.length > 0}
 						<div class="mt-4 border-t border-border pt-4">
-							<h4 class="mb-2 text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">Media ({previewPage.media.length})</h4>
+							<h4 class="mb-2 text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.PAGES_MILLER_VIEW.MEDIA')} ({previewPage.media.length})</h4>
 							<div class="grid grid-cols-4 gap-1.5">
 								{#each previewPage.media as m}
 									{@const isImage = m.type?.startsWith('image/')}

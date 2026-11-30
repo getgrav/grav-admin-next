@@ -602,7 +602,7 @@
 								type="text"
 								value={slug}
 								oninput={handleSlugInput}
-								placeholder="my-new-page"
+								placeholder={i18n.t('ADMIN_NEXT.PAGES.NEW.FOLDER_NAME_PLACEHOLDER')}
 								class="flex h-10 min-w-0 flex-1 {kind === 'folder' ? 'rounded-lg border' : 'rounded-l-lg border border-r-0'} border-input bg-muted/50 px-3 font-mono text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
 							/>
 							{#if kind !== 'folder'}

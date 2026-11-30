@@ -548,6 +548,8 @@
 <Toaster
 	position={i18n.dir === 'rtl' ? 'bottom-left' : 'bottom-right'}
 	closeButton
+	containerAriaLabel={i18n.t('ADMIN_NEXT.TOASTS.REGION_LABEL')}
+	closeButtonAriaLabel={i18n.t('ADMIN_NEXT.CLOSE')}
 	visibleToasts={5}
 	toastOptions={{
 		class: 'grav-toast',

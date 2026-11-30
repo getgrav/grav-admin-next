@@ -26,7 +26,9 @@
 	import { yaml } from '@codemirror/lang-yaml';
 	import { oneDark } from '@codemirror/theme-one-dark';
 	import { prefs } from '$lib/stores/preferences.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
 	import { ensureKeymapLoaded, keymapExtension } from './keymap';
+	import { editorPhrases } from './phrases';
 	import { focusOnDeadZoneClick } from './dead-zone';
 
 	interface Props {
@@ -126,6 +128,7 @@
 			// intercepts keys ahead of the default keymap. Empty unless the
 			// user's `editorKeymap` preference is 'vim' and its chunk has loaded.
 			keymapExtension(prefs.editorKeymap),
+			editorPhrases(),
 			history(),
 			drawSelection(),
 			indentOnInput(),
@@ -190,11 +193,12 @@
 	// Show a new `value` from the parent (a refetched record, a revert).
 	syncExternalValue(() => value, () => view);
 
-	// Recreate on dark mode or keymap-preference change — untrack to avoid
-	// re-creating on value changes. Preload the keymap module (a no-op unless
-	// 'vim') before rebuilding so vim() is present in the extensions array.
+	// Recreate on dark mode, keymap-preference or language change — untrack to
+	// avoid re-creating on value changes. Preload the keymap module (a no-op
+	// unless 'vim') before rebuilding so vim() is present in the extensions array.
 	$effect(() => {
 		isDark; // track dark mode
+		void i18n.lang; // track admin language (CodeMirror's phrases)
 		const keymap = prefs.editorKeymap; // track keymap preference
 		if (containerEl) untrack(() => void ensureKeymapLoaded(keymap).then(() => createEditor()));
 	});

@@ -55,8 +55,15 @@
 	const rightSibling = $derived(i18n.dir === 'rtl' ? prevSibling : nextSibling);
 	const canLeft = $derived(leftSibling !== null);
 	const canRight = $derived(rightSibling !== null);
-	const leftLabel = $derived(i18n.dir === 'rtl' ? 'Next' : 'Previous');
-	const rightLabel = $derived(i18n.dir === 'rtl' ? 'Previous' : 'Next');
+	const siblingTitle = (sibling: PageSummary | null, next: boolean): string => {
+		if (!sibling) return next ? i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.NO_NEXT') : i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.NO_PREVIOUS');
+		const title = sibling.menu || sibling.title;
+		return next
+			? i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.NEXT', { title })
+			: i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.PREVIOUS', { title });
+	};
+	const leftTitle = $derived(siblingTitle(leftSibling, i18n.dir === 'rtl'));
+	const rightTitle = $derived(siblingTitle(rightSibling, i18n.dir !== 'rtl'));
 
 	// Load the page's neighbors on mount / route change. A reply for a route
 	// the editor has already left is dropped.
@@ -156,7 +163,11 @@
 			class="nav-quadrant nav-up {canUp ? '' : 'nav-disabled'}"
 			disabled={!canUp}
 			onclick={() => navigate(upTarget)}
-			title={canUp ? `Parent: ${upTarget}` : parentLocked ? i18n.t('ADMIN_NEXT.PAGES.ANCESTOR_ONLY_PARENT') : 'No parent'}
+			title={canUp
+				? i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.PARENT', { route: upTarget })
+				: parentLocked
+					? i18n.t('ADMIN_NEXT.PAGES.ANCESTOR_ONLY_PARENT')
+					: i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.NO_PARENT')}
 		>
 			<ChevronUp size={22} strokeWidth={2.5} />
 		</button>
@@ -166,7 +177,7 @@
 			class="nav-quadrant nav-down {canDown ? '' : 'nav-disabled'}"
 			disabled={!canDown}
 			onclick={goDown}
-			title={canDown ? 'First child' : 'No children'}
+			title={canDown ? i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.FIRST_CHILD') : i18n.t('ADMIN_NEXT.PAGES.PAGE_NAVIGATOR.NO_CHILDREN')}
 		>
 			<ChevronDown size={22} strokeWidth={2.5} />
 		</button>
@@ -176,7 +187,7 @@
 			class="nav-quadrant nav-left {canLeft ? '' : 'nav-disabled'}"
 			disabled={!canLeft}
 			onclick={() => leftSibling && navigate(pageApiRoute(leftSibling))}
-			title={canLeft ? `${leftLabel}: ${leftSibling?.menu || leftSibling?.title}` : `No ${leftLabel.toLowerCase()} sibling`}
+			title={leftTitle}
 		>
 			<ChevronLeft size={22} strokeWidth={2.5} />
 		</button>
@@ -186,7 +197,7 @@
 			class="nav-quadrant nav-right {canRight ? '' : 'nav-disabled'}"
 			disabled={!canRight}
 			onclick={() => rightSibling && navigate(pageApiRoute(rightSibling))}
-			title={canRight ? `${rightLabel}: ${rightSibling?.menu || rightSibling?.title}` : `No ${rightLabel.toLowerCase()} sibling`}
+			title={rightTitle}
 		>
 			<ChevronRight size={22} strokeWidth={2.5} />
 		</button>

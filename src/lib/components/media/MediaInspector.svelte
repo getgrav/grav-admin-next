@@ -94,7 +94,9 @@
 			toast.success(i18n.t('ADMIN_NEXT.MEDIA.MEDIA_INSPECTOR.FILE_RENAMED'));
 			renaming = false;
 		} catch (err) {
-			toast.error(`Rename failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+			toast.error(i18n.t('ADMIN_NEXT.MEDIA.MEDIA_INSPECTOR.RENAME_FAILED', {
+				detail: err instanceof Error ? err.message : String(err),
+			}));
 		}
 	}
 
@@ -130,7 +132,7 @@
 		<button
 			class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 			onclick={() => mediaManager.inspectFile(null)}
-			aria-label="Close"
+			aria-label={i18n.t('ADMIN_NEXT.CLOSE')}
 		>
 			<X size={14} />
 		</button>

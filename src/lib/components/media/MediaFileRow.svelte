@@ -3,6 +3,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { resolveSiteUrl } from '$lib/utils/site-url';
 	import { mediaManager } from '$lib/stores/mediaManager.svelte';
+	import { i18n } from '$lib/stores/i18n.svelte';
 	import RetinaBadge from './RetinaBadge.svelte';
 	import {
 		Folder, FileVideo2, FileAudio, FileText, FileArchive,
@@ -96,7 +97,7 @@
 		<div class="min-w-0 flex-1">
 			<div class="text-sm font-medium text-foreground">{props.folder.name}</div>
 			<div class="text-[0.6875rem] text-muted-foreground">
-				{props.folder.file_count} file{props.folder.file_count !== 1 ? 's' : ''}
+				{i18n.t('ADMIN_NEXT.MEDIA.MEDIA_MANAGER.FILE_COUNT', { count: props.folder.file_count })}
 			</div>
 		</div>
 		<DirectionalIcon name="chevron-forward" size={14} class="text-muted-foreground/40" />

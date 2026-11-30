@@ -66,6 +66,7 @@
 		type PluginInsertResult,
 	} from '$lib/utils/editor-plugin-insert';
 	import { ensureKeymapLoaded, keymapExtension } from './keymap';
+	import { editorPhrases } from './phrases';
 	import ImageInsertModal from './ImageInsertModal.svelte';
 	import type { PageMediaContext } from '$lib/components/media/types';
 
@@ -329,6 +330,8 @@
 			// intercepts keys ahead of the default keymap. Empty unless the
 			// user's `editorKeymap` preference is 'vim' and its chunk has loaded.
 			keymapExtension(prefs.editorKeymap),
+			// CodeMirror's own text (search panel, announcements) in the admin language
+			editorPhrases(),
 			// Base
 			...historyExt,
 			drawSelection(),
@@ -721,10 +724,11 @@
 				selection: { anchor: from + selected.length + 3, head: from + selected.length + 6 },
 			});
 		} else {
-			const insert = '[link text](url)';
+			// The placeholder text is selected so typing replaces it.
+			const text = i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.LINK_TEXT');
 			view.dispatch({
-				changes: { from, insert },
-				selection: { anchor: from + 1, head: from + 10 },
+				changes: { from, insert: `[${text}](url)` },
+				selection: { anchor: from + 1, head: from + 1 + text.length },
 			});
 		}
 		view.focus();
@@ -850,11 +854,12 @@
 	// conflict with the CRDT operations the plugin is applying.
 	syncExternalValue(() => value, () => view, () => !!yText);
 
-	// React to dark mode or keymap-preference changes — untrack to avoid
-	// re-creating on value/prop changes. Preload the keymap module (a no-op
-	// unless 'vim') before rebuilding so vim() is present in the extensions.
+	// React to dark mode, keymap-preference or language changes — untrack to
+	// avoid re-creating on value/prop changes. Preload the keymap module (a
+	// no-op unless 'vim') before rebuilding so vim() is present in the extensions.
 	$effect(() => {
 		isDark; // track dark mode
+		void i18n.lang; // track admin language (CodeMirror's phrases)
 		const keymap = prefs.editorKeymap; // track keymap preference
 		editorContainer; // track mount
 		untrack(() => {
@@ -935,44 +940,47 @@
 
 	type ToolbarAction = {
 		icon: typeof Bold;
-		label: string;
+		/** Translated tooltip, read at render time so a language switch updates it. */
+		label: () => string;
 		action: () => void;
 		shortcut?: string;
+		/** The Preview toggle: stays enabled when the editor is read-only. */
+		preview?: boolean;
 	};
 
 	const toolbarGroups: (ToolbarAction[] | 'separator')[] = [
 		[
-			{ icon: Undo2, label: 'Undo', action: doUndo, shortcut: 'Mod+Z' },
-			{ icon: Redo2, label: 'Redo', action: doRedo, shortcut: 'Mod+Shift+Z' },
+			{ icon: Undo2, label: () => i18n.t('ADMIN_NEXT.UNDO'), action: doUndo, shortcut: 'Mod+Z' },
+			{ icon: Redo2, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.REDO'), action: doRedo, shortcut: 'Mod+Shift+Z' },
 		],
 		'separator',
 		[
-			{ icon: Heading1, label: 'Heading 1', action: () => insertHeading(1) },
-			{ icon: Heading2, label: 'Heading 2', action: () => insertHeading(2) },
-			{ icon: Heading3, label: 'Heading 3', action: () => insertHeading(3) },
+			{ icon: Heading1, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.HEADING_1'), action: () => insertHeading(1) },
+			{ icon: Heading2, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.HEADING_2'), action: () => insertHeading(2) },
+			{ icon: Heading3, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.HEADING_3'), action: () => insertHeading(3) },
 		],
 		'separator',
 		[
-			{ icon: Bold, label: 'Bold', action: () => wrapSelection('**'), shortcut: 'Mod+B' },
-			{ icon: Italic, label: 'Italic', action: () => wrapSelection('_'), shortcut: 'Mod+I' },
-			{ icon: Strikethrough, label: 'Strikethrough', action: () => wrapSelection('~~') },
-			{ icon: Code, label: 'Inline Code', action: () => wrapSelection('`') },
+			{ icon: Bold, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.BOLD'), action: () => wrapSelection('**'), shortcut: 'Mod+B' },
+			{ icon: Italic, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.ITALIC'), action: () => wrapSelection('_'), shortcut: 'Mod+I' },
+			{ icon: Strikethrough, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.STRIKETHROUGH'), action: () => wrapSelection('~~') },
+			{ icon: Code, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.INLINE_CODE'), action: () => wrapSelection('`') },
 		],
 		'separator',
 		[
-			{ icon: List, label: 'Bullet List', action: () => insertAtLineStart('- ', /^[-*+]\s/) },
-			{ icon: ListOrdered, label: 'Ordered List', action: () => insertAtLineStart((n) => `${n + 1}. `, /^\d+\.\s/) },
-			{ icon: Quote, label: 'Blockquote', action: () => insertAtLineStart('> ') },
+			{ icon: List, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.BULLET_LIST'), action: () => insertAtLineStart('- ', /^[-*+]\s/) },
+			{ icon: ListOrdered, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.ORDERED_LIST'), action: () => insertAtLineStart((n) => `${n + 1}. `, /^\d+\.\s/) },
+			{ icon: Quote, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.BLOCKQUOTE'), action: () => insertAtLineStart('> ') },
 		],
 		'separator',
 		[
-			{ icon: Link, label: 'Link', action: insertLink },
-			{ icon: Image, label: 'Image', action: insertImage },
-			{ icon: Minus, label: 'Horizontal Rule', action: insertHorizontalRule },
+			{ icon: Link, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.LINK'), action: insertLink },
+			{ icon: Image, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.IMAGE'), action: insertImage },
+			{ icon: Minus, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.HORIZONTAL_RULE'), action: insertHorizontalRule },
 		],
 		'separator',
 		[
-			{ icon: Eye, label: 'Toggle Preview', action: () => showPreview = !showPreview },
+			{ icon: Eye, label: () => i18n.t('ADMIN_NEXT.MARKDOWN_EDITOR.TOOLBAR.TOGGLE_PREVIEW'), action: () => showPreview = !showPreview, preview: true },
 		],
 	];
 
@@ -1026,14 +1034,14 @@
 					<button
 						type="button"
 						class="inline-flex h-7 w-7 items-center justify-center rounded-sm transition-colors disabled:pointer-events-none disabled:opacity-50
-							{item.label === 'Toggle Preview' && showPreview
+							{item.preview && showPreview
 								? 'bg-primary/10 text-primary-text'
 								: 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-						title="{item.label}{item.shortcut ? ` (${item.shortcut})` : ''}"
+						title="{item.label()}{item.shortcut ? ` (${item.shortcut})` : ''}"
 						onclick={item.action}
-						disabled={item.label === 'Toggle Preview' ? false : disabled || isReadonly}
+						disabled={item.preview ? false : disabled || isReadonly}
 					>
-						{#if item.label === 'Toggle Preview'}
+						{#if item.preview}
 							{#if showPreview}
 								<PenLine size={15} strokeWidth={2} />
 							{:else}

@@ -16,8 +16,8 @@
 	const translateLabel = i18n.tMaybe;
 
 	const valueOnly = field.value_only ?? false;
-	const placeholderKey = field.placeholder_key ? translateLabel(field.placeholder_key) : 'Key';
-	const placeholderValue = field.placeholder_value ? translateLabel(field.placeholder_value) : 'Value';
+	const placeholderKey = $derived(field.placeholder_key ? translateLabel(field.placeholder_key) : i18n.t('ADMIN_NEXT.FIELDS.KEY_PLACEHOLDER'));
+	const placeholderValue = $derived(field.placeholder_value ? translateLabel(field.placeholder_value) : i18n.t('ADMIN_NEXT.FIELDS.VALUE_PLACEHOLDER'));
 
 	// When create === false, the value input is a constrained <select> sourced
 	// from `options` / `data_options`. The "Add" button still works — it
@@ -257,7 +257,7 @@
 			onclick={addEntry}
 		>
 			<Plus size={14} />
-			Add {valueOnly ? 'item' : 'entry'}
+			{valueOnly ? i18n.t('ADMIN_NEXT.FIELDS.ADD_ITEM') : i18n.t('ADMIN_NEXT.FIELDS.ADD_ENTRY')}
 		</button>
 	{/if}
 </div>

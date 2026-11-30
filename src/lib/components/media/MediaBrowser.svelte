@@ -72,7 +72,7 @@
 			if (path !== currentPath) return;
 			folders = [];
 			items = [];
-			error = e instanceof Error ? e.message : 'Failed to load media';
+			error = e instanceof Error ? e.message : i18n.t('ADMIN_NEXT.MEDIA.LOAD_FAILED');
 		} finally {
 			if (path === currentPath) loading = false;
 		}
