@@ -179,6 +179,7 @@
 	const previewHtml = $derived(showPreview ? renderMarkdown(resolveImagePaths(value || '')) : '');
 
 	let editorContainer: HTMLDivElement;
+	let toolbarEl: HTMLDivElement | undefined;
 	let view: EditorView | undefined;
 	let isDark = $state(false);
 
@@ -384,6 +385,14 @@
 					activeEditorId = editorId;
 				}
 			}),
+
+			// The sticky toolbar (auto-grow mode) covers the top of the page's
+			// scroll area once it pins. Report its bottom edge so scrolling a
+			// search match or the cursor into view lands below it rather than
+			// behind it (getgrav/grav-plugin-admin#2525).
+			EditorView.coveredMargins.of(() =>
+				stickyToolbar && toolbarEl ? { top: toolbarEl.getBoundingClientRect().bottom, elt: toolbarEl } : null,
+			),
 
 			// Line wrapping
 			EditorView.lineWrapping,
@@ -1020,6 +1029,7 @@
 	     overflow:hidden ancestor would otherwise become the sticky scroll
 	     container and pin the toolbar to nothing. -->
 	<div
+		bind:this={toolbarEl}
 		class={cn(
 			'flex flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1',
 			stickyToolbar ? 'sticky z-10 rounded-t-md bg-muted' : 'bg-muted/50',
