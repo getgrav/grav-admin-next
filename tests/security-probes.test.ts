@@ -20,7 +20,7 @@ const probes = ['dat', 'txt', 'zip'].map((extension) => ({
 const mockFetch =
 	(responses: Record<string, Response | Error>): typeof fetch =>
 	async (input, options) => {
-		assert.equal(options?.credentials, 'omit');
+		assert.equal(options?.credentials, 'same-origin');
 		assert.equal(options?.cache, 'no-store');
 		assert.ok(options?.signal);
 		const url = new URL(String(input));
@@ -95,6 +95,52 @@ test('confirmed exposure wins over incomplete checks', async () => {
 		).exposed,
 		true
 	);
+});
+
+// Anubis (default policy) and similar bot-challenge proxies answer a cookieless browser
+// request with HTTP 200 and an HTML challenge page. The admin's browser has already
+// passed the challenge, so the probe has to send that cookie to see what a visitor sees.
+const challengeProxy =
+	(): typeof fetch =>
+	async (_input, options) =>
+		options?.credentials === 'omit'
+			? new Response('<html><title>Making sure you&#39;re not a bot!</title></html>', {
+					status: 200,
+					headers: { 'content-type': 'text/html' }
+				})
+			: new Response('test-token');
+
+test('detects exposure behind a bot-challenge proxy the browser has already passed', async () => {
+	const result = await checkSecuritySentinels(probes, challengeProxy());
+	assert.equal(result.exposed, true);
+	assert.deepEqual(result.exposedFiles, ['backup/*.dat', 'backup/*.txt', 'backup/*.zip']);
+	assert.deepEqual(result.unverifiedFiles, []);
+});
+
+test('answers that neither serve nor block a probe are listed as unverified', async () => {
+	const result = await checkSecuritySentinels(
+		[...probes, { ...probes[0], extension: 'json', available: false }],
+		mockFetch({
+			dat: new Response('<html>Making sure you are not a bot!</html>'),
+			txt: new Response('', { status: 401 }),
+			zip: new Error('network')
+		})
+	);
+	assert.equal(result.exposed, null);
+	// The sentinel that could not be written was never requested, so it is not listed.
+	assert.deepEqual(result.unverifiedFiles, ['backup/*.dat', 'backup/*.txt', 'backup/*.zip']);
+});
+
+test('blocked and served probes are not listed as unverified', async () => {
+	const result = await checkSecuritySentinels(
+		probes,
+		mockFetch({
+			dat: new Response('', { status: 403 }),
+			txt: new Response('test-token'),
+			zip: new Response('', { status: 404 })
+		})
+	);
+	assert.deepEqual(result.unverifiedFiles, []);
 });
 
 test('missing or unwritable sentinels are unknown', async () => {

@@ -16,6 +16,12 @@ export interface ProbeResult {
 export interface ExposureCheck {
 	exposed: boolean | null;
 	exposedFiles: string[];
+	/**
+	 * Probes that were requested but answered with neither the sentinel nor a 403/404:
+	 * a bot-challenge page, a login page, a redirect, a server error or a network failure.
+	 * They can't count as blocked, so the dashboard says the check couldn't be completed.
+	 */
+	unverifiedFiles?: string[];
 	results?: ProbeResult[];
 }
 
@@ -75,7 +81,20 @@ function cacheBusted(url: string): string {
 	return `${url}${url.includes('?') ? '&' : '?'}_=${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
-/** Only a matching sentinel confirms exposure; only 403/404 confirms a blocked probe. */
+function probeLabel(probe: SecuritySentinel): string {
+	return probe.location && probe.extension ? `${probe.location}/*.${probe.extension}` : 'user/data';
+}
+
+/**
+ * Only a matching sentinel confirms exposure; only 403/404 confirms a blocked probe.
+ *
+ * Requests carry the browser's cookies for the site's own origin. A proxy that
+ * challenges unknown clients (Anubis, a Cloudflare challenge) or asks for a login
+ * on the whole site lets a visitor through once they have passed it, and the
+ * admin's browser has passed it, so the probe sees what such a visitor gets
+ * instead of the challenge page. The probe files are static, so Grav's own
+ * session cookie never changes the answer.
+ */
 export async function checkSecuritySentinels(
 	probes: SecuritySentinel[],
 	fetcher: typeof fetch = fetch
@@ -85,7 +104,7 @@ export async function checkSecuritySentinels(
 			if (!probe.available || !probe.url || !probe.token) return null;
 			try {
 				const response = await fetcher(cacheBusted(probe.url), {
-					credentials: 'omit',
+					credentials: 'same-origin',
 					cache: 'no-store',
 					signal: AbortSignal.timeout(5000)
 				});
@@ -103,9 +122,10 @@ export async function checkSecuritySentinels(
 			: results.length > 0 && results.every((r) => r === false)
 				? false
 				: null,
-		exposedFiles: probes
-			.filter((_, i) => results[i] === true)
-			.map((p) => (p.location && p.extension ? `${p.location}/*.${p.extension}` : 'user/data')),
+		exposedFiles: probes.filter((_, i) => results[i] === true).map(probeLabel),
+		unverifiedFiles: probes
+			.filter((p, i) => results[i] === null && p.available && p.url && p.token)
+			.map(probeLabel),
 		results: probes.map((p, i) => ({
 			location: p.location ?? '',
 			extension: p.extension ?? '',

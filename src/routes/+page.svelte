@@ -63,6 +63,7 @@
 	let canEditSite = $state(false);
 	let userFolderExposed = $state(false);
 	let exposedFiles = $state<string[]>([]);
+	let unverifiedFiles = $state<string[]>([]);
 	let exposureResults = $state<ProbeResult[]>([]);
 	let loading = $state(true);
 	let animated = $state(false);
@@ -132,6 +133,7 @@
 			.then((result) => {
 				userFolderExposed = result.exposed === true;
 				exposedFiles = result.exposedFiles;
+				unverifiedFiles = result.unverifiedFiles ?? [];
 				exposureResults = result.results ?? [];
 			})
 			.finally(() => { securityCheckRunning = false; });
@@ -505,7 +507,7 @@
 		</StickyHeader>
 
 		<div class="relative z-0 px-6 pb-6">
-			<SecurityHealthBanner exposed={userFolderExposed} {exposedFiles} results={exposureResults} />
+			<SecurityHealthBanner exposed={userFolderExposed} {exposedFiles} {unverifiedFiles} results={exposureResults} />
 			<TopBanner notifications={topNotifications} />
 			<DashboardGrid
 				{widgets}
