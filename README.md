@@ -117,4 +117,4 @@ Issues and pull requests are welcome. For bugs that are clearly about the PHP wr
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
