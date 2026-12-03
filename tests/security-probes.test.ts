@@ -6,6 +6,7 @@ import {
 	checkSecuritySentinels,
 	classifyExposure,
 	exposureSignature,
+	onPageOrigin,
 	type ProbeResult
 } from '../src/lib/api/security-probes.ts';
 
@@ -100,21 +101,65 @@ test('confirmed exposure wins over incomplete checks', async () => {
 // Anubis (default policy) and similar bot-challenge proxies answer a cookieless browser
 // request with HTTP 200 and an HTML challenge page. The admin's browser has already
 // passed the challenge, so the probe has to send that cookie to see what a visitor sees.
-const challengeProxy =
-	(): typeof fetch =>
-	async (_input, options) =>
-		options?.credentials === 'omit'
-			? new Response('<html><title>Making sure you&#39;re not a bot!</title></html>', {
-					status: 200,
-					headers: { 'content-type': 'text/html' }
-				})
-			: new Response('test-token');
+const challengeProxy = (): typeof fetch => async (_input, options) =>
+	options?.credentials === 'omit'
+		? new Response('<html><title>Making sure you&#39;re not a bot!</title></html>', {
+				status: 200,
+				headers: { 'content-type': 'text/html' }
+			})
+		: new Response('test-token');
 
 test('detects exposure behind a bot-challenge proxy the browser has already passed', async () => {
 	const result = await checkSecuritySentinels(probes, challengeProxy());
 	assert.equal(result.exposed, true);
 	assert.deepEqual(result.exposedFiles, ['backup/*.dat', 'backup/*.txt', 'backup/*.zip']);
 	assert.deepEqual(result.unverifiedFiles, []);
+});
+
+// The API builds probe URLs from Grav's view of the request. Behind a proxy that ends TLS
+// that is http://, so the browser treats the probe as another origin: it leaves out the
+// challenge cookie (credentials: 'same-origin') and can't read the reply without CORS
+// headers. This models that browser behind a challenge proxy (getgrav/grav#4433).
+const browserBehindChallenge =
+	(pageOrigin: string): typeof fetch =>
+	async (input, options) => {
+		if (new URL(String(input)).origin !== pageOrigin) {
+			// Challenge page without Access-Control-Allow-Origin: the fetch rejects.
+			throw new TypeError('Failed to fetch');
+		}
+		return options?.credentials === 'omit'
+			? new Response('<html>Making sure you are not a bot!</html>')
+			: new Response('test-token');
+	};
+
+test('probes the admin page origin when the server names another one', async () => {
+	const serverView = probes.map((p) => ({ ...p, url: p.url.replace('https://', 'http://') }));
+	const result = await checkSecuritySentinels(
+		serverView,
+		browserBehindChallenge('https://example.com'),
+		'https://example.com'
+	);
+	assert.equal(result.exposed, true);
+	assert.deepEqual(result.unverifiedFiles, []);
+});
+
+test('onPageOrigin keeps the path and query and swaps scheme, host and port', () => {
+	const origin = 'https://example.com';
+	assert.equal(
+		onPageOrigin('http://example.com:8080/site/user/data/grav-security-probe.dat', origin),
+		'https://example.com/site/user/data/grav-security-probe.dat'
+	);
+	assert.equal(
+		onPageOrigin('https://www.example.com/tmp/grav-security-probe.txt?v=1', origin),
+		'https://example.com/tmp/grav-security-probe.txt?v=1'
+	);
+	assert.equal(
+		onPageOrigin('/user/data/grav-security-probe.zip', origin),
+		'https://example.com/user/data/grav-security-probe.zip'
+	);
+	// No page origin (tests, a sandboxed frame): the URL is used as given.
+	assert.equal(onPageOrigin('http://example.com/x.dat'), 'http://example.com/x.dat');
+	assert.equal(onPageOrigin('http://example.com/x.dat', 'null'), 'http://example.com/x.dat');
 });
 
 test('answers that neither serve nor block a probe are listed as unverified', async () => {

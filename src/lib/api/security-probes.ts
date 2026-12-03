@@ -81,6 +81,25 @@ function cacheBusted(url: string): string {
 	return `${url}${url.includes('?') ? '&' : '?'}_=${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
+/**
+ * The probe URL on the admin page's own origin. The API builds it from Grav's view of
+ * the request, which can name another origin: behind a proxy that ends TLS (Caddy in
+ * front of Anubis, a load balancer) Grav sees http unless `system.http_x_forwarded.protocol`
+ * is on, its port is the backend's, and `system.custom_base_url` can name another host.
+ * A request to another origin goes without the browser's cookies, and the probe files
+ * send no CORS headers, so its answer can't be read either way. Admin2 is served by the
+ * same Grav, so the same path on the page's origin reaches the same files.
+ */
+export function onPageOrigin(url: string, origin?: string): string {
+	if (!origin || origin === 'null') return url;
+	try {
+		const target = new URL(url, origin);
+		return `${origin}${target.pathname}${target.search}`;
+	} catch {
+		return url;
+	}
+}
+
 function probeLabel(probe: SecuritySentinel): string {
 	return probe.location && probe.extension ? `${probe.location}/*.${probe.extension}` : 'user/data';
 }
@@ -93,17 +112,19 @@ function probeLabel(probe: SecuritySentinel): string {
  * on the whole site lets a visitor through once they have passed it, and the
  * admin's browser has passed it, so the probe sees what such a visitor gets
  * instead of the challenge page. The probe files are static, so Grav's own
- * session cookie never changes the answer.
+ * session cookie never changes the answer. Cookies only go with a request to the
+ * page's own origin, so the probe is sent there (see onPageOrigin).
  */
 export async function checkSecuritySentinels(
 	probes: SecuritySentinel[],
-	fetcher: typeof fetch = fetch
+	fetcher: typeof fetch = fetch,
+	origin: string | undefined = globalThis.location?.origin
 ): Promise<ExposureCheck> {
 	const results = await Promise.all(
 		probes.map(async (probe) => {
 			if (!probe.available || !probe.url || !probe.token) return null;
 			try {
-				const response = await fetcher(cacheBusted(probe.url), {
+				const response = await fetcher(cacheBusted(onPageOrigin(probe.url, origin)), {
 					credentials: 'same-origin',
 					cache: 'no-store',
 					signal: AbortSignal.timeout(5000)
