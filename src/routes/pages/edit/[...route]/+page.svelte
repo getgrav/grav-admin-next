@@ -20,7 +20,7 @@
 	import { toast } from 'svelte-sonner';
 	import {
 		Save, Trash2, Code, Copy as CopyIcon,
-		AlertCircle, ChevronDown, Loader2, Eye, EyeOff, ExternalLink, X, Undo2, Languages, Move, TriangleAlert
+		AlertCircle, ChevronDown, Clock, Loader2, Eye, EyeOff, ExternalLink, X, Undo2, Languages, Move, TriangleAlert
 	} from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import PageNavigator from '$lib/components/pages/PageNavigator.svelte';
@@ -43,6 +43,7 @@
 	import { createUnsavedGuard } from '$lib/utils/unsaved-guard.svelte';
 	import { pageEditUrl } from '$lib/utils/pageEditUrl';
 	import { pageStatus } from '$lib/utils/pageStatus';
+	import { publishedOverridesDates } from '$lib/utils/publish-dates';
 	import { deleteUndo, runDeleteUndo, pageDeleteText, displayLanguageName } from '$lib/utils/page-delete';
 	import { sanitizeSlugInput } from '$lib/utils/slug';
 	import Tabs from '$lib/components/ui/Tabs.svelte';
@@ -486,6 +487,12 @@
 	// the template alone doesn't needlessly re-key the room. (grav-plugin-sync#3)
 	const savedTemplate = $derived(pageData?.template || 'default');
 	let headerData = $state<Record<string, unknown>>({});
+	// The live header's `published` outranks its publish dates in core, so warn
+	// while an explicit value keeps the dates from doing what they say (admin2#233).
+	// Expert mode edits raw YAML that only reaches headerData on switching back,
+	// so the notice is a Normal-mode one.
+	const liveHeader = $derived((headerData.header as Record<string, unknown> | undefined) ?? {});
+	const publishDatesOverridden = $derived(prefs.editorMode !== 'expert' && publishedOverridesDates(liveHeader));
 	let headerChanges = $state<Record<string, unknown>>({});
 	let headerYaml = $state('');
 	let expertFrontmatter = $state('');
@@ -2368,6 +2375,18 @@
 			<div class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300">
 				<TriangleAlert size={16} class="shrink-0" />
 				<span>{@html i18n.tHtml('ADMIN_NEXT.PAGES.EDIT.TEMPLATE_MISSING_NOTICE', { template: missingTemplate })}</span>
+			</div>
+		{/if}
+		{#if publishDatesOverridden}
+			<div data-publish-dates-notice class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300">
+				<Clock size={16} class="shrink-0" />
+				<span>{@html i18n.tHtml('ADMIN_NEXT.PAGES.EDIT.PUBLISH_DATES_OVERRIDDEN_NOTICE', { state: liveHeader.published && liveHeader.published !== '0' ? 'live' : 'hidden' })}</span>
+				{#if !readOnly}
+					<!-- Same as unticking the Published field's override box: the key is dropped on save. -->
+					<button type="button" class="shrink-0 ms-auto text-xs font-medium underline" onclick={() => handleBlueprintChange('header.published', null)}>
+						{i18n.t('ADMIN_NEXT.PAGES.EDIT.PUBLISH_BY_DATE')}
+					</button>
+				{/if}
 			</div>
 		{/if}
 		{#if pageData.unpublished_by}
