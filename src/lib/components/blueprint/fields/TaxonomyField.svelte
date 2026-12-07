@@ -2,6 +2,7 @@
 	import type { BlueprintField } from '$lib/api/endpoints/blueprints';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { api } from '$lib/api/client';
+	import { contentLang } from '$lib/stores/contentLang.svelte';
 	import SelectizeField from './SelectizeField.svelte';
 	import FieldHelp from '../FieldHelp.svelte';
 	import {
@@ -27,18 +28,27 @@
 	/** The page's own values per type, as lists of strings for display. */
 	const taxonomyValue = $derived(parseTaxonomy(value));
 
-	// Fetch taxonomy types and values once. The reply is normalised to strings
-	// before anything draws from it: a number in it used to throw while the
-	// field was being drawn and left the placeholder below on screen (admin2#186).
+	// Fetch taxonomy types and values, again when the content language changes:
+	// suggestions are the values used in the language being edited (grav#4448).
+	// The reply is normalised to strings before anything draws from it: a number
+	// in it used to throw while the field was being drawn and left the
+	// placeholder below on screen (admin2#186).
 	$effect(() => {
-		api.get<unknown>('/taxonomy')
+		const lang = contentLang.enabled ? contentLang.activeLang : '';
+		let stale = false;
+		api.get<unknown>('/taxonomy', lang ? { lang } : undefined)
 			.then((data) => {
+				if (stale) return;
 				taxonomyMap = normalizeTaxonomyMap(data);
 				loaded = true;
 			})
 			.catch(() => {
-				loaded = true;
+				if (!stale) loaded = true;
 			});
+		// A reply for the language switched away from must not land on top.
+		return () => {
+			stale = true;
+		};
 	});
 
 	/** All taxonomy type names — merge API types + any already in value */
