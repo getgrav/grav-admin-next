@@ -31,7 +31,8 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { prefs } from '$lib/stores/preferences.svelte';
 	import { mdDestination } from '$lib/api/endpoints/media';
-	import { uploadPastedImages, isImageFile } from '$lib/utils/paste-upload';
+	import { uploadPastedImages } from '$lib/utils/paste-upload';
+	import { pasteImageFiles } from '$lib/utils/paste-image-files';
 	import { focusOnDeadZoneClick } from './dead-zone';
 	import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, type KeyBinding, type ViewUpdate } from '@codemirror/view';
 	import { EditorState, type Extension } from '@codemirror/state';
@@ -455,8 +456,9 @@
 					}
 
 					// Image files: upload them to the page media, then insert a
-					// reference to each (grav-premium-issues#628).
-					const imageFiles = Array.from(event.dataTransfer?.files ?? []).filter(isImageFile);
+					// reference to each (grav-premium-issues#628). Not when there is
+					// text to paste with them, like cells from Excel (#642).
+					const imageFiles = pasteImageFiles(event.dataTransfer);
 					if (imageFiles.length === 0) return false;
 
 					event.preventDefault();
@@ -467,7 +469,9 @@
 					return true;
 				},
 				paste(event: ClipboardEvent) {
-					const imageFiles = Array.from(event.clipboardData?.files ?? []).filter(isImageFile);
+					// Excel, Word and LibreOffice put a picture next to the text
+					// they copy; the text wins (grav-premium-issues#642).
+					const imageFiles = pasteImageFiles(event.clipboardData);
 					if (imageFiles.length === 0) return false;
 
 					event.preventDefault();

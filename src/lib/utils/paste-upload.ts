@@ -70,11 +70,6 @@ function errorMessage(err: unknown): string {
 	return String(err ?? '');
 }
 
-/** Whether a file is one the editors should hand over (an image of any kind). */
-export function isImageFile(file: File): boolean {
-	return file.type.startsWith('image/') || (file.type === '' && /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(file.name));
-}
-
 /**
  * Upload `files` to the open page's media. Resolves the images that were
  * uploaded, in order; a file that fails is reported in a toast and left out.
