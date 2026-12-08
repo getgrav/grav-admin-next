@@ -287,10 +287,12 @@ export async function updatePackage(slug: string): Promise<UpdatePackageResult> 
 }
 
 /**
- * Update all updatable plugins and themes in a single request.
+ * Update all updatable plugins and themes in a single request, or only the
+ * plugins or only the themes when `type` is given (plugins a theme depends on
+ * are still installed or updated with it).
  */
-export async function updateAllPackages(): Promise<UpdateAllResult> {
-	return api.post<UpdateAllResult>('/gpm/update-all', {});
+export async function updateAllPackages(type?: 'plugin' | 'theme'): Promise<UpdateAllResult> {
+	return api.post<UpdateAllResult>('/gpm/update-all', type ? { type } : {});
 }
 
 /**

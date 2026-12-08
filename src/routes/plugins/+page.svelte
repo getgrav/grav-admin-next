@@ -335,7 +335,7 @@
 		if (!ok) return;
 		updatingAll = true;
 		try {
-			const result = await updateAllPackages();
+			const result = await updateAllPackages('plugin');
 			// Cascaded deps that were themselves updatable land in `skipped`, not
 			// `updated` — count them too so the toast matches what the user asked for.
 			const okCount = result.updated.length + result.skipped.length;
