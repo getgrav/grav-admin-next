@@ -78,9 +78,23 @@ export interface FlexObjectMeta {
 	storagePath?: string;
 }
 
+/**
+ * List preview of a media column (file, avatar, pagemedia, filepicker),
+ * returned under the reserved `__media` key: the field's first image (or
+ * first file when it holds no image) and how many files it holds.
+ */
+export interface FlexMediaPreview {
+	name: string;
+	url: string;
+	thumbnail_url: string | null;
+	image: boolean;
+	count: number;
+}
+
 export type FlexObject = Record<string, unknown> & {
 	key: string;
 	__meta?: FlexObjectMeta;
+	__media?: Record<string, FlexMediaPreview>;
 	__detail?: {
 		type: string;
 		title?: string;

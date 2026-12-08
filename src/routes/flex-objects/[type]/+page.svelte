@@ -16,7 +16,8 @@
 	} from '$lib/api/endpoints/flexObjects';
 	import { invalidations } from '$lib/stores/invalidation.svelte';
 	import FlexCellValue from '$lib/components/flex-objects/FlexCellValue.svelte';
-	import { isScalarArray } from '$lib/utils/flex-cell';
+	import FlexMediaCell from '$lib/components/flex-objects/FlexMediaCell.svelte';
+	import { FLEX_MEDIA_TYPES, isScalarArray } from '$lib/utils/flex-cell';
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
@@ -395,6 +396,18 @@
 											<CircleCheck size={16} class="text-green-500" />
 										{:else}
 											<CircleX size={16} class="text-red-400" />
+										{/if}
+									{:else if FLEX_MEDIA_TYPES.has(col.type)}
+										{#if col.link === 'edit'}
+											<a
+												class="inline-flex max-w-full"
+												href="{base}/flex-objects/{type}/{obj.key}"
+												onclick={linkClick(() => openEdit(obj.key))}
+											>
+												<FlexMediaCell preview={obj.__media?.[col.name]} />
+											</a>
+										{:else}
+											<FlexMediaCell preview={obj.__media?.[col.name]} />
 										{/if}
 									{:else if col.link === 'edit'}
 										<a

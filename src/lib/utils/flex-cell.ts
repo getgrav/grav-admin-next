@@ -10,6 +10,12 @@
  * Svelte interpolation — never HTML, so there is no escaping to get wrong.
  */
 
+/**
+ * Field types whose list cells show a thumbnail of the field's first image
+ * (from the list API's `__media` previews) instead of the stored file map.
+ */
+export const FLEX_MEDIA_TYPES = new Set(['file', 'avatar', 'pagemedia', 'filepicker', 'pagemediaselect']);
+
 /** Characters a summarized cell shows before it is cut off with an ellipsis. */
 const MAX_LENGTH = 120;
 

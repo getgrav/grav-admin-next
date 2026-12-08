@@ -16,7 +16,8 @@
 	import { toast } from 'svelte-sonner';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import FlexCellValue from '$lib/components/flex-objects/FlexCellValue.svelte';
-	import { isScalarArray } from '$lib/utils/flex-cell';
+	import FlexMediaCell from '$lib/components/flex-objects/FlexMediaCell.svelte';
+	import { FLEX_MEDIA_TYPES, isScalarArray } from '$lib/utils/flex-cell';
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -290,6 +291,8 @@
 										{:else}
 											<CircleX size={15} class="text-red-400" />
 										{/if}
+									{:else if FLEX_MEDIA_TYPES.has(col.type)}
+										<FlexMediaCell preview={obj.__media?.[col.name]} />
 									{:else if DATE_TYPES.has(col.type)}
 										{formatDateCell(obj[col.name], col.type !== 'date')}
 									{:else if isScalarArray(obj[col.name])}
