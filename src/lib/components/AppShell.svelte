@@ -517,7 +517,9 @@
 		<DemoModeBanner />
 
 		<main class="flex-1 overflow-x-hidden overflow-y-auto">
-			<div class="h-full min-w-0">
+			<!-- With the debugger on, the Debug button sits over the bottom-left of
+				 the view, so leave room under the last fields (admin2#238). -->
+			<div class="h-full min-w-0 {debug.clockworkSeen ? '[&>:last-child]:pb-14' : ''}">
 				{@render children()}
 			</div>
 		</main>
