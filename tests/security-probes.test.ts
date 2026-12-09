@@ -42,11 +42,14 @@ test('detects a proxy exposing txt and zip while blocking dat', async () => {
 	);
 	assert.equal(result.exposed, true);
 	assert.deepEqual(result.exposedFiles, ['backup/*.txt', 'backup/*.zip']);
-	assert.deepEqual(result.results, [
-		{ location: 'backup', extension: 'dat', exposed: false },
-		{ location: 'backup', extension: 'txt', exposed: true },
-		{ location: 'backup', extension: 'zip', exposed: true }
-	]);
+	assert.deepEqual(
+		result.results?.map(({ location, extension, exposed }) => ({ location, extension, exposed })),
+		[
+			{ location: 'backup', extension: 'dat', exposed: false },
+			{ location: 'backup', extension: 'txt', exposed: true },
+			{ location: 'backup', extension: 'zip', exposed: true }
+		]
+	);
 	assert.equal(classifyExposure(result.results), 'by-type');
 });
 
@@ -174,6 +177,78 @@ test('answers that neither serve nor block a probe are listed as unverified', as
 	assert.equal(result.exposed, null);
 	// The sentinel that could not be written was never requested, so it is not listed.
 	assert.deepEqual(result.unverifiedFiles, ['backup/*.dat', 'backup/*.txt', 'backup/*.zip']);
+});
+
+// getgrav/grav#4454: the notice listed twelve folders with no hint of what came back.
+test('each inconclusive probe records its URL and what came back', async () => {
+	const timeout = Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
+	const softRedirect = new Response('<html>home</html>');
+	Object.defineProperty(softRedirect, 'redirected', { value: true });
+	Object.defineProperty(softRedirect, 'url', { value: 'https://example.com/?_=abc123' });
+	const result = await checkSecuritySentinels(
+		[...probes, { ...probes[0], extension: 'json', url: 'https://example.com/backup/probe.json' }],
+		mockFetch({
+			dat: new Response('', { status: 406 }),
+			txt: softRedirect,
+			zip: timeout,
+			json: new TypeError('Failed to fetch')
+		})
+	);
+	const pick = ({ extension, url, status, failure, redirectedTo }: ProbeResult) => ({
+		extension,
+		url,
+		status,
+		failure,
+		redirectedTo
+	});
+	assert.deepEqual(result.results?.map(pick), [
+		{
+			extension: 'dat',
+			url: 'https://example.com/backup/probe.dat',
+			status: 406,
+			failure: 'status',
+			redirectedTo: undefined
+		},
+		{
+			extension: 'txt',
+			url: 'https://example.com/backup/probe.txt',
+			status: 200,
+			failure: 'not-file',
+			redirectedTo: 'https://example.com/'
+		},
+		{
+			extension: 'zip',
+			url: 'https://example.com/backup/probe.zip',
+			status: undefined,
+			failure: 'timeout',
+			redirectedTo: undefined
+		},
+		{
+			extension: 'json',
+			url: 'https://example.com/backup/probe.json',
+			status: undefined,
+			failure: 'network',
+			redirectedTo: undefined
+		}
+	]);
+});
+
+// The reporter's tmp/ probe came back as Grav's own 404 page, rendered as JSON for the
+// .json extension. Served with 404 that is a "blocked" answer; served with 200 (a custom
+// error page without `http_response_code: 404`) it is inconclusive, never "exposed".
+test("Grav's 404 page counts as blocked with 404 and inconclusive with 200, never exposed", async () => {
+	const woops = '"<p>Woops. Looks like this page doesn\'t exist.<\\/p>"';
+	const as = (status: number) =>
+		checkSecuritySentinels(
+			[probes[0]],
+			mockFetch({
+				dat: new Response(woops, { status, headers: { 'content-type': 'application/json' } })
+			})
+		);
+	assert.equal((await as(404)).exposed, false);
+	const soft = await as(200);
+	assert.equal(soft.exposed, null);
+	assert.equal(soft.results?.[0].failure, 'not-file');
 });
 
 test('blocked and served probes are not listed as unverified', async () => {

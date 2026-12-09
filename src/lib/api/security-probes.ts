@@ -6,12 +6,34 @@ export interface SecuritySentinel {
 	extension?: string;
 }
 
+/**
+ * Why a probe was inconclusive, so the dashboard can say what came back instead of
+ * leaving the site owner to guess (getgrav/grav#4454):
+ * - `status`: an HTTP status other than 2xx, 403 or 404 (401, 406, 429, 5xx, 508…).
+ * - `not-file`: a 2xx answer that wasn't the test file (a challenge page, a soft 404,
+ *   or a redirect that ended on another page such as the home page).
+ * - `timeout`: no answer within PROBE_TIMEOUT_MS.
+ * - `network`: the request failed in the browser (offline, a redirect to another
+ *   origin without CORS, a Content-Security-Policy block, an extension).
+ */
+export type ProbeFailure = 'status' | 'not-file' | 'timeout' | 'network';
+
 export interface ProbeResult {
 	location: string;
 	extension: string;
 	/** true = served, false = blocked (403/404), null = inconclusive. */
 	exposed: boolean | null;
+	/** The URL that was requested, without the cache-busting query. */
+	url?: string;
+	/** The HTTP status of the final response, when there was one. */
+	status?: number;
+	/** Set only when `exposed` is null for a probe that was requested. */
+	failure?: ProbeFailure;
+	/** The URL the request ended on, when it was redirected. */
+	redirectedTo?: string;
 }
+
+export const PROBE_TIMEOUT_MS = 5000;
 
 export interface ExposureCheck {
 	exposed: boolean | null;
@@ -120,23 +142,31 @@ export async function checkSecuritySentinels(
 	fetcher: typeof fetch = fetch,
 	origin: string | undefined = globalThis.location?.origin
 ): Promise<ExposureCheck> {
-	const results = await Promise.all(
-		probes.map(async (probe) => {
-			if (!probe.available || !probe.url || !probe.token) return null;
+	type Outcome = Pick<ProbeResult, 'exposed' | 'url' | 'status' | 'failure' | 'redirectedTo'>;
+	const outcomes = await Promise.all(
+		probes.map(async (probe): Promise<Outcome> => {
+			if (!probe.available || !probe.url || !probe.token) return { exposed: null };
+			const url = onPageOrigin(probe.url, origin);
 			try {
-				const response = await fetcher(cacheBusted(onPageOrigin(probe.url, origin)), {
+				const response = await fetcher(cacheBusted(url), {
 					credentials: 'same-origin',
 					cache: 'no-store',
-					signal: AbortSignal.timeout(5000)
+					signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
 				});
-				if (response.status === 403 || response.status === 404) return false;
-				if (!response.ok) return null;
-				return (await response.text()).includes(probe.token) ? true : null;
-			} catch {
-				return null;
+				const status = response.status;
+				const redirectedTo = response.redirected ? withoutCacheBuster(response.url) : undefined;
+				if (status === 403 || status === 404) return { exposed: false, url, status };
+				if (!response.ok) return { exposed: null, url, status, failure: 'status', redirectedTo };
+				return (await response.text()).includes(probe.token)
+					? { exposed: true, url, status }
+					: { exposed: null, url, status, failure: 'not-file', redirectedTo };
+			} catch (error) {
+				const timedOut = (error as { name?: string } | null)?.name === 'TimeoutError';
+				return { exposed: null, url, failure: timedOut ? 'timeout' : 'network' };
 			}
 		})
 	);
+	const results = outcomes.map((o) => o.exposed);
 	return {
 		exposed: results.includes(true)
 			? true
@@ -144,13 +174,18 @@ export async function checkSecuritySentinels(
 				? false
 				: null,
 		exposedFiles: probes.filter((_, i) => results[i] === true).map(probeLabel),
-		unverifiedFiles: probes
-			.filter((p, i) => results[i] === null && p.available && p.url && p.token)
-			.map(probeLabel),
+		unverifiedFiles: probes.filter((_, i) => outcomes[i].failure).map(probeLabel),
 		results: probes.map((p, i) => ({
 			location: p.location ?? '',
 			extension: p.extension ?? '',
-			exposed: results[i]
+			...outcomes[i]
 		}))
 	};
+}
+
+/** The address a redirect ended on, minus the probe's own cache-busting parameter. */
+function withoutCacheBuster(url: string): string {
+	return url
+		.replace(/([?&])_=[a-z0-9]+(&|$)/, (_, lead, tail) => (tail ? lead : ''))
+		.replace(/[?&]$/, '');
 }

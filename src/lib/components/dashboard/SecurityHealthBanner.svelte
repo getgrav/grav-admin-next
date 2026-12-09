@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { scopedKey } from '$lib/utils/scopedStorage';
 	import {
+		PROBE_TIMEOUT_MS,
 		SNOOZE_MS,
 		bannerStateFor,
 		classifyExposure,
@@ -53,10 +54,33 @@
 	const unverified = $derived(!exposed && unverifiedFiles.length > 0);
 	// A separate signature, so snoozing the "couldn't verify" notice never hides a later warning.
 	const signature = $derived(
-		unverified ? `unverified:${exposureSignature(unverifiedFiles)}` : exposureSignature(exposedFiles)
+		unverified
+			? `unverified:${exposureSignature(unverifiedFiles)}`
+			: exposureSignature(exposedFiles)
 	);
 	const view = $derived(bannerStateFor(saved, signature));
 	const pattern = $derived(classifyExposure(results));
+	// Each inconclusive probe with its URL and what came back (getgrav/grav#4454).
+	// Older result sets without `failure` fall back to the plain folder list.
+	const unverifiedResults = $derived(results.filter((r) => r.failure && r.url));
+
+	function failureText(probe: ProbeResult): string {
+		const params = { status: probe.status ?? 0, url: probe.redirectedTo ?? '' };
+		switch (probe.failure) {
+			case 'timeout':
+				return i18n.t('ADMIN_NEXT.SECURITY_CHECK.PROBE_TIMEOUT', {
+					seconds: PROBE_TIMEOUT_MS / 1000
+				});
+			case 'network':
+				return i18n.t('ADMIN_NEXT.SECURITY_CHECK.PROBE_NETWORK');
+			case 'not-file':
+				return probe.redirectedTo
+					? i18n.t('ADMIN_NEXT.SECURITY_CHECK.PROBE_REDIRECTED', params)
+					: i18n.t('ADMIN_NEXT.SECURITY_CHECK.PROBE_NOT_FILE', params);
+			default:
+				return i18n.t('ADMIN_NEXT.SECURITY_CHECK.PROBE_STATUS', params);
+		}
+	}
 
 	const BODY_KEYS = {
 		tmp: 'ADMIN_NEXT.SECURITY_CHECK.STORAGE_EXPOSED_TMP',
@@ -205,8 +229,21 @@
 						{i18n.t('ADMIN_NEXT.SECURITY_CHECK.STORAGE_UNVERIFIED_BODY')}
 					</p>
 					<ul class="mt-2 list-inside list-disc text-sm text-foreground">
-						{#each unverifiedFiles as path}
-							<li><code>{path}</code></li>
+						{#each unverifiedResults as probe}
+							<li class="break-words">
+								<a
+									href={probe.url}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="font-mono underline underline-offset-2 hover:no-underline"
+									>{probe.location}/grav-security-probe.{probe.extension}</a
+								>
+								<span class="text-muted-foreground">: {failureText(probe)}</span>
+							</li>
+						{:else}
+							{#each unverifiedFiles as path}
+								<li><code>{path}</code></li>
+							{/each}
 						{/each}
 					</ul>
 					<a
