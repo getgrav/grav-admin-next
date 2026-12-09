@@ -77,7 +77,8 @@
 			toast.success(i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.BACKUP_CREATED_SUCCESSFULLY'));
 			await load();
 		} catch (err) {
-			toast.error(i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.FAILED_TO_CREATE_BACKUP'));
+			const reason = err instanceof Error ? err.message : '';
+			toast.error(reason ? `${i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.FAILED_TO_CREATE_BACKUP')}: ${reason}` : i18n.t('ADMIN_NEXT.TOOLS.BACKUPS.FAILED_TO_CREATE_BACKUP'));
 		} finally {
 			creating = false;
 		}
