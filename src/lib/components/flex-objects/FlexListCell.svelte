@@ -6,6 +6,7 @@
 		FLEX_MEDIA_TYPES,
 		cellValue,
 		formatDateCell,
+		isToggleOn,
 		isScalarArray,
 		isUrlValue,
 		type FlexColumn,
@@ -37,6 +38,7 @@
 	let { obj, col, href, onopen, ontoggle, busy = false }: Props = $props();
 
 	const value = $derived(cellValue(obj, col.name));
+	const toggleOn = $derived(col.type === 'toggle' && isToggleOn(value));
 	/** A relation column shows the related objects' labels (Flex Objects 2.0 `__related`). */
 	const related = $derived(obj.__related ? (normalizeRelated(obj.__related)?.[col.name] ?? null) : null);
 	const linked = $derived(col.link === 'edit' && !!href);
@@ -49,7 +51,7 @@
 		<button
 			type="button"
 			class="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-accent disabled:opacity-60"
-			aria-pressed={!!value}
+			aria-pressed={toggleOn}
 			aria-label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TOGGLE_FIELD', { field: col.label })}
 			title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TOGGLE_FIELD', { field: col.label })}
 			disabled={busy}
@@ -57,13 +59,13 @@
 		>
 			{#if busy}
 				<Loader2 size={14} class="animate-spin text-muted-foreground" />
-			{:else if value}
+			{:else if toggleOn}
 				<CircleCheck size={16} class="text-green-500" />
 			{:else}
 				<CircleX size={16} class="text-red-400" />
 			{/if}
 		</button>
-	{:else if value}
+	{:else if toggleOn}
 		<CircleCheck size={16} class="text-green-500" />
 	{:else}
 		<CircleX size={16} class="text-red-400" />

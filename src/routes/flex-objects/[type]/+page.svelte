@@ -28,7 +28,7 @@
 	import FlexExportMenu from '$lib/components/flex-objects/FlexExportMenu.svelte';
 	import FlexBulkSetMenu from '$lib/components/flex-objects/FlexBulkSetMenu.svelte';
 	import FlexDoctorNotice from '$lib/components/flex-objects/FlexDoctorNotice.svelte';
-	import { cellValue, type FlexColumn } from '$lib/utils/flex-cell';
+	import { cellValue, isToggleOn, type FlexColumn } from '$lib/utils/flex-cell';
 	import { labelsFromRows, normalizeRelations } from '$lib/utils/flex-relations';
 	import { blockedBatchGroups, confirmFlexDelete, explainDeleteError, showBlockedBatch } from '$lib/stores/flexDelete.svelte';
 	import {
@@ -564,7 +564,7 @@
 		const id = `${obj.key}:${col.name}`;
 		if (togglingCell) return;
 		const before = cellValue(obj, col.name);
-		const after = !before;
+		const after = !isToggleOn(before);
 		writeCell(obj, col.name, after);
 		togglingCell = id;
 		try {

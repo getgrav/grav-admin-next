@@ -164,6 +164,15 @@ export interface FlexColumn {
 	sortable?: boolean;
 }
 
+/**
+ * Whether a stored toggle value reads as on. Grav keeps toggles without
+ * `validate.type: bool` as the strings '1' / '0', and '0' must read as off.
+ */
+export function isToggleOn(value: unknown): boolean {
+	if (typeof value === 'string') return !['', '0', 'false', 'off', 'no'].includes(value.trim().toLowerCase());
+	return !!value;
+}
+
 /** Read a column's value off a list row, following dots for nested fields. */
 export function cellValue(obj: Record<string, unknown>, name: string): unknown {
 	if (name in obj) return obj[name];
