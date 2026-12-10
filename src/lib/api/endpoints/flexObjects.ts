@@ -114,6 +114,12 @@ export interface FlexDirectoryInfo {
 	 * endpoint only). Raw from the server: read it with `normalizeRelations()`.
 	 */
 	relations?: unknown;
+	/**
+	 * The directory's trash (Flex Objects 2.0, metadata endpoint only):
+	 * `{ enabled, days, count? }`. Raw from the server: read it with
+	 * `readTrashSettings()`.
+	 */
+	trash?: unknown;
 }
 
 export interface FlexDoctorCounts {
@@ -356,8 +362,17 @@ export async function deleteDraftMedia(type: string, draft: string, filename: st
 	}
 }
 
-export async function deleteObject(type: string, key: string): Promise<void> {
-	await api.delete(`/flex-objects/${type}/${key}`);
+/**
+ * Delete an object. In a directory with a trash (Flex Objects 2.0) it moves to
+ * the trash, and the answer is the trash entry that restores it (with
+ * everything the delete cascaded to); `permanent` skips the trash. `null`
+ * when nothing went to a trash, which is always the case on older servers.
+ */
+export async function deleteObject(type: string, key: string, options: { permanent?: boolean } = {}): Promise<string | null> {
+	const { headers } = await api.requestWithHeaders<unknown>('DELETE', `/flex-objects/${type}/${key}`, {
+		params: options.permanent ? { permanent: '1' } : undefined,
+	});
+	return headers.get('X-Flex-Trash-Entry') || null;
 }
 
 /**
@@ -399,7 +414,7 @@ export async function getFlexBlueprint(type: string): Promise<BlueprintSchema> {
 
 export interface FlexBatchResult {
 	/** A key a relation blocks carries `code: 'flex_restricted'` and its `blockers` (Flex Objects 2.0 relations). */
-	results: { key: string; ok: boolean; error?: string; code?: string; blockers?: unknown }[];
+	results: { key: string; ok: boolean; error?: string; code?: string; blockers?: unknown; trash?: string }[];
 	ok: number;
 	failed: number;
 }
@@ -413,9 +428,12 @@ export async function batchObjects(
 	action: 'delete' | 'update',
 	keys: string[],
 	data?: Record<string, unknown>,
+	options: { permanent?: boolean } = {},
 ): Promise<FlexBatchResult> {
 	const body: Record<string, unknown> = { action, keys };
 	if (data) body.data = data;
+	// Deletes skip the trash with `permanent: true`; each deleted key's result carries its `trash` entry otherwise.
+	if (options.permanent) body.permanent = true;
 	return api.post<FlexBatchResult>(`/flex-objects/${type}/batch`, body);
 }
 

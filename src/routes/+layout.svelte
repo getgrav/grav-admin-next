@@ -35,6 +35,8 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import GlobalDialogs from '$lib/components/ui/GlobalDialogs.svelte';
 	import FlexDeleteBlockedDialog from '$lib/components/flex-objects/FlexDeleteBlockedDialog.svelte';
+	import FlexTrashOutcomeDialog from '$lib/components/flex-objects/FlexTrashOutcomeDialog.svelte';
+	import { setTrashNavigator } from '$lib/stores/flexTrash.svelte';
 	import { idleImport } from '$lib/utils/idle-import';
 	// Plugin dialogs (window.__GRAV_DIALOGS): kept out of the first load.
 	const loadPluginModal = idleImport(() => import('$lib/components/ui/PluginModal.svelte'));
@@ -423,6 +425,9 @@
 		window.dispatchEvent(new CustomEvent('grav:sidebar:shortcuts', { detail: { shortcuts } }));
 	});
 
+	// The trash's toasts and outcome dialog open restored items through the router.
+	setTrashNavigator((href) => goto(`${base}${href}`));
+
 	// Expose the svelte-sonner toast API to plugin web components so they can post
 	// success/error/info notifications through the admin's own toaster instead of
 	// rolling their own. All four levels mirror sonner's signature (text + options).
@@ -559,6 +564,7 @@
 
 <GlobalDialogs />
 <FlexDeleteBlockedDialog />
+<FlexTrashOutcomeDialog />
 {#if modals.current}
 	{#await loadPluginModal() then { default: PluginModal }}<PluginModal />{/await}
 {/if}

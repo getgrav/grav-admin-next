@@ -8,7 +8,6 @@
 	import {
 		getDirectoryMetadata,
 		getObjects,
-		deleteObject,
 		batchObjects,
 		exportObjects,
 		type FlexDirectoryInfo,
@@ -30,7 +29,15 @@
 	import FlexDoctorNotice from '$lib/components/flex-objects/FlexDoctorNotice.svelte';
 	import { cellValue, isToggleOn, type FlexColumn } from '$lib/utils/flex-cell';
 	import { labelsFromRows, normalizeRelations } from '$lib/utils/flex-relations';
-	import { blockedBatchGroups, confirmFlexDelete, explainDeleteError, showBlockedBatch } from '$lib/stores/flexDelete.svelte';
+	import {
+		blockedBatchGroups,
+		confirmFlexDelete,
+		deleteFlexObject,
+		explainDeleteError,
+		showBlockedBatch,
+	} from '$lib/stores/flexDelete.svelte';
+	import { announceTrashed } from '$lib/stores/flexTrash.svelte';
+	import { batchTrashEntries, readTrashSettings } from '$lib/utils/flex-trash';
 	import {
 		activeFilters,
 		exportParams,
@@ -49,7 +56,7 @@
 		type FlexFilters,
 		type FlexListState,
 	} from '$lib/utils/flex-list';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import BuilderListLink from '$lib/components/flex-objects/builder/BuilderListLink.svelte';
@@ -73,6 +80,7 @@
 		SearchX,
 		FolderSearch,
 		Inbox,
+		Archive,
 	} from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import { faIconClass } from '$lib/utils/fa-icon';
@@ -143,6 +151,25 @@
 	const legacyExport = $derived(!Array.isArray(directory?.export?.formats));
 
 	const detail = $derived(directory?.list?.detail?.enabled ? directory.list.detail : null);
+
+	// ── Trash (Flex Objects 2.0): null when the directory has none or the server predates it ──
+	const trash = $derived(readTrashSettings(directory?.trash));
+	/** Entries in this directory's trash; refreshed after deletes. */
+	let trashCount = $state<number | null>(null);
+	/** The trash link is for people who may delete here (they are the ones who may see it). */
+	const showTrash = $derived(!!trash && !!can?.delete);
+
+	/** Ask the metadata again for the trash count, after a delete or a restore elsewhere. */
+	async function refreshTrashCount() {
+		if (!showTrash) return;
+		const requested = type;
+		try {
+			const meta = await getDirectoryMetadata(requested);
+			if (requested === type) trashCount = readTrashSettings(meta.trash)?.count ?? null;
+		} catch {
+			/* the old count stays */
+		}
+	}
 
 	// ── Relations (Flex Objects 2.0): null from a server without them ─────
 	const relations = $derived(normalizeRelations(directory?.relations));
@@ -262,6 +289,8 @@
 	let deleteOpen = $state(false);
 	let deleteTarget = $state<FlexObject | null>(null);
 	let deleting = $state(false);
+	/** `trash`: the selection moves to the trash; `permanent`: its second step, skipping the trash. */
+	let deleteMode = $state<'plain' | 'trash' | 'permanent'>('plain');
 
 	// Pagination display
 	const rangeStart = $derived(data && data.total > 0 ? (currentPage - 1) * perPage + 1 : 0);
@@ -334,6 +363,7 @@
 			const meta = await getDirectoryMetadata(requested);
 			if (requested !== type) return;
 			directory = meta;
+			trashCount = readTrashSettings(meta.trash)?.count ?? null;
 			// The URL wins over the directory's defaults, so a shared link or
 			// Back from an object restores the same view.
 			applyState(paramsToState(page.url.searchParams, listDefaults, filterKinds));
@@ -473,13 +503,13 @@
 	 */
 	async function deleteRow(obj: FlexObject) {
 		const label = rowLabel(obj.key);
-		const ok = await confirmFlexDelete({ type, key: obj.key, label, checkReferences: relations !== null });
-		if (!ok) return;
+		const choice = await confirmFlexDelete({ type, key: obj.key, label, checkReferences: relations !== null, trash });
+		if (!choice) return;
 		try {
-			await deleteObject(type, obj.key);
-			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+			await deleteFlexObject(type, obj.key, label, choice);
 			selected = selected.filter((k) => k !== obj.key);
 			await loadObjects();
+			refreshTrashCount();
 		} catch (err) {
 			if (!explainDeleteError(err, label)) {
 				toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
@@ -489,6 +519,15 @@
 
 	function confirmDelete(obj: FlexObject | null) {
 		deleteTarget = obj;
+		deleteMode = trash ? 'trash' : 'plain';
+		deleteOpen = true;
+	}
+
+	/** "Delete permanently" in the trash confirmation: the same dialog again, as a warning. */
+	async function confirmPermanent() {
+		deleteOpen = false;
+		await tick();
+		deleteMode = 'permanent';
 		deleteOpen = true;
 	}
 
@@ -496,21 +535,32 @@
 		deleting = true;
 		try {
 			if (deleteTarget) {
-				await deleteObject(type, deleteTarget.key);
-				toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+				await deleteFlexObject(type, deleteTarget.key, rowLabel(deleteTarget.key), deleteMode === 'plain' ? 'delete' : deleteMode);
 				selected = selected.filter((k) => k !== deleteTarget?.key);
 			} else {
 				const keys = [...selected];
-				const result = await batchObjects(type, 'delete', keys);
+				const result = await batchObjects(type, 'delete', keys, undefined, { permanent: deleteMode === 'permanent' });
 				// Keys a relation blocked get a "Show why" that lists what points at them.
 				const blocked = blockedBatchGroups(result.results, rowLabel);
-				reportBatch(result, 'ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETED', blocked.length > 0 ? () => showBlockedBatch(blocked) : undefined);
+				const entries = batchTrashEntries(result.results);
+				if (result.failed === 0 && entries.length > 0) {
+					// Undo restores every batch this delete put in the trash.
+					announceTrashed({
+						type,
+						entries,
+						label: keys.length === 1 ? rowLabel(keys[0]) : '',
+						message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVED_BULK', { count: result.ok }),
+					});
+				} else {
+					reportBatch(result, 'ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETED', blocked.length > 0 ? () => showBlockedBatch(blocked) : undefined);
+				}
 				const failed = new Set(result.results.filter((r) => !r.ok).map((r) => r.key));
 				selected = keys.filter((k) => failed.has(k));
 			}
 			deleteOpen = false;
 			deleteTarget = null;
 			await loadObjects();
+			refreshTrashCount();
 		} catch (err) {
 			toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
@@ -659,7 +709,12 @@
 	$effect(() => {
 		const current = type;
 		const reload = () => {
-			if (directory?.type === current) untrack(() => loadObjects());
+			if (directory?.type !== current) return;
+			untrack(() => {
+				loadObjects();
+				// A delete or a restore (Undo, the trash page) changes the trash count too.
+				refreshTrashCount();
+			});
 		};
 		const unsub = invalidations.subscribe(`flex-objects:${current}:*`, reload);
 		const unsubFocus = invalidations.subscribe('*:focus', reload);
@@ -702,6 +757,20 @@
 					{#if directory}
 						<div class="flex shrink-0 items-center gap-2">
 							<BuilderListLink {type} title={directory.title ?? type} />
+							{#if showTrash}
+								<a
+									href="{base}/flex-objects/{type}/trash"
+									class="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+									aria-label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.OPEN', { count: trashCount ?? 0 })}
+									title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.OPEN', { count: trashCount ?? 0 })}
+								>
+									<Archive size={14} class="text-muted-foreground" />
+									<span class="hidden sm:inline">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.TITLE')}</span>
+									{#if trashCount}
+										<span class="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{trashCount}</span>
+									{/if}
+								</a>
+							{/if}
 							{#if exportFormats.length > 1}
 								<FlexExportMenu formats={exportFormats} selectedCount={selected.length} busy={exporting} onexport={handleExport} />
 							{:else if exportFormats.length === 1}
@@ -1072,10 +1141,24 @@
 
 <ConfirmModal
 	open={deleteOpen}
-	variant="destructive"
-	title={deleteTarget ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETE_TITLE', { count: selected.length })}
-	message={deleteTarget ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETE_CONFIRM', { count: selected.length })}
-	confirmLabel={deleting ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETING') : i18n.t('ADMIN_NEXT.DELETE')}
+	variant={deleteMode === 'trash' ? 'trash' : 'destructive'}
+	title={deleteMode === 'trash'
+		? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_BULK_TITLE', { count: selected.length })
+		: deleteMode === 'permanent'
+			? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_BULK_TITLE', { count: selected.length })
+			: deleteTarget ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETE_TITLE', { count: selected.length })}
+	message={deleteMode === 'trash'
+		? `${i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_BULK_MESSAGE', { days: trash?.days ?? 0 })}${relations?.inverse.some((r) => r.on_delete === 'cascade') ? ` ${i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.CASCADES_TOO')}` : ''}`
+		: deleteMode === 'permanent'
+			? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_MESSAGE')
+			: deleteTarget ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETE_CONFIRM', { count: selected.length })}
+	confirmLabel={deleting
+		? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETING')
+		: deleteMode === 'trash'
+			? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_TO_TRASH')
+			: deleteMode === 'permanent' ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY') : i18n.t('ADMIN_NEXT.DELETE')}
+	secondaryLabel={deleteMode === 'trash' ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY') : undefined}
+	onsecondary={confirmPermanent}
 	onconfirm={handleDelete}
 	oncancel={() => {
 		deleteOpen = false;

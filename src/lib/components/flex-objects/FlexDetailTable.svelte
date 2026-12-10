@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		deleteObject,
 		getObjects,
 		type FlexDetailConfig,
 		type FlexListFieldConfig,
@@ -8,7 +7,7 @@
 		type FlexObjectsPage,
 	} from '$lib/api/endpoints/flexObjects';
 	import { i18n } from '$lib/stores/i18n.svelte';
-	import { confirmFlexDelete, explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { confirmFlexDelete, deleteFlexObject, explainDeleteError } from '$lib/stores/flexDelete.svelte';
 	import { objectHref } from '$lib/utils/flex-relations';
 	import { Button } from '$lib/components/ui/button';
 	import { goto } from '$app/navigation';
@@ -151,7 +150,7 @@
 	}
 
 	async function confirmDeleteObject(object: FlexObject) {
-		const ok = await confirmFlexDelete({
+		const choice = await confirmFlexDelete({
 			type: detail.relation.type,
 			key: object.key,
 			label: typeof object.__label === 'string' ? object.__label : undefined,
@@ -161,12 +160,12 @@
 				'Are you sure you want to delete this object? This action cannot be undone.',
 			),
 		});
-		if (!ok) return;
+		if (!choice) return;
 
 		deletingKey = object.key;
 		try {
-			await deleteObject(detail.relation.type, object.key);
-			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
+			await deleteFlexObject(detail.relation.type, object.key, label, choice);
 			await loadObjects(
 				detail.relation.type,
 				detail.relation.foreign_key,

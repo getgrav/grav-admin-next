@@ -8,9 +8,12 @@
  * references are asked for, and its errors are not ones this recognises.
  */
 import { ApiRequestError } from '$lib/api/client';
-import { getReferences } from '$lib/api/endpoints/flexObjects';
+import { deleteObject, getDirectoryMetadataCached, getReferences, type FlexDirectoryInfo } from '$lib/api/endpoints/flexObjects';
 import { dialogs } from '$lib/stores/dialogs.svelte';
 import { i18n } from '$lib/stores/i18n.svelte';
+import { announceTrashed } from '$lib/stores/flexTrash.svelte';
+import { readTrashSettings, trashReferencesLines, type TrashSettings } from '$lib/utils/flex-trash';
+import { toast } from 'svelte-sonner';
 import {
 	blockersFromReferences,
 	readForbidden,
@@ -58,10 +61,34 @@ function blockedDialog(label: string, detail: string, blockers: FlexBlocker[]): 
 }
 
 /**
+ * How a delete was confirmed: a plain delete (the directory has no trash),
+ * to the trash, or permanently (the trash skipped). `false` when cancelled.
+ */
+export type FlexDeleteChoice = false | 'delete' | 'trash' | 'permanent';
+
+/** A directory's trash settings from its metadata (kept a minute), `null` without a trash or on older servers. */
+export async function trashSettingsOf(type: string): Promise<TrashSettings | null> {
+	const meta = await getDirectoryMetadataCached(type);
+	return readTrashSettings(meta?.trash);
+}
+
+/** The trash settings of a directory the caller already has metadata for. */
+export function trashSettingsFrom(meta: FlexDirectoryInfo | null | undefined): TrashSettings | null {
+	return readTrashSettings(meta?.trash);
+}
+
+/**
  * Ask before deleting one object. With `checkReferences` (the directory has
  * relations) the server says first what the delete changes: a delete that is
  * blocked opens the "Can't delete" dialog straight away, and the confirmation
- * lists what else is deleted or cleared. True when the user confirmed.
+ * lists what else is deleted or cleared.
+ *
+ * In a directory with a trash (Flex Objects 2.0) the confirmation offers
+ * "Move to trash", says for how long it can be restored and which cascaded
+ * items move too (or go for good, from a collection without a trash), and
+ * keeps "Delete permanently" as a quieter second answer with its own
+ * warning. `trash` is the directory's trash settings when the caller has
+ * them; left out, they are looked up.
  */
 export async function confirmFlexDelete(opts: {
 	type: string;
@@ -70,29 +97,96 @@ export async function confirmFlexDelete(opts: {
 	checkReferences: boolean;
 	title?: string;
 	message?: string;
-}): Promise<boolean> {
+	trash?: TrashSettings | null;
+}): Promise<FlexDeleteChoice> {
 	const label = opts.label || opts.key;
-	let items: string[] = [];
+	let refs: Awaited<ReturnType<typeof getReferences>> = null;
 	if (opts.checkReferences) {
 		try {
-			const refs = await getReferences(opts.type, opts.key);
+			refs = await getReferences(opts.type, opts.key);
 			if (refs?.blocked) {
 				flexDeleteDialog.show(blockedDialog(label, '', blockersFromReferences(refs)));
 				return false;
 			}
-			items = referencesLines(refs, i18n.t);
 		} catch {
 			// The check is a courtesy: the delete itself is checked by the server again.
 		}
 	}
+	const plainLines = referencesLines(refs, i18n.t);
+
+	let trash = opts.trash;
+	if (trash === undefined) {
+		try {
+			trash = await trashSettingsOf(opts.type);
+		} catch {
+			trash = null;
+		}
+	}
+
+	if (!trash?.enabled) {
+		const ok = await dialogs.confirm({
+			title: opts.title ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
+			message: opts.message ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM'),
+			items: plainLines,
+			confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
+			cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
+			variant: 'destructive',
+		});
+		return ok ? 'delete' : false;
+	}
+
+	const trashLines = trashReferencesLines(refs, await cascadeTrash(refs), i18n);
+	const choice = await dialogs.choose({
+		title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_TITLE', { label }),
+		message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_MESSAGE', { days: trash.days }),
+		items: trashLines,
+		confirmLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_TO_TRASH'),
+		cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
+		secondaryLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY'),
+		variant: 'trash',
+	});
+	if (choice === 'confirm') return 'trash';
+	if (choice !== 'secondary') return false;
+	return (await confirmPermanentDelete({ title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_TITLE', { label }), items: plainLines })) ? 'permanent' : false;
+}
+
+/** The second step of "Delete permanently": a destructive confirmation that says the trash is skipped. */
+export function confirmPermanentDelete(opts: { title: string; items?: string[] }): Promise<boolean> {
 	return dialogs.confirm({
-		title: opts.title ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
-		message: opts.message ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM'),
-		items,
-		confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
+		title: opts.title,
+		message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_MESSAGE'),
+		items: opts.items ?? [],
+		confirmLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY'),
 		cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
 		variant: 'destructive',
 	});
+}
+
+/** Whether each collection a delete cascades into has a trash (`null` when unknown). */
+async function cascadeTrash(refs: Awaited<ReturnType<typeof getReferences>>): Promise<(type: string) => boolean | null> {
+	const known = new Map<string, boolean | null>();
+	const types = [...new Set((refs?.relations ?? []).filter((r) => r.on_delete === 'cascade' && r.count > 0).map((r) => r.type))];
+	await Promise.all(
+		types.map(async (type) => {
+			const meta = await getDirectoryMetadataCached(type).catch(() => null);
+			known.set(type, meta ? readTrashSettings(meta.trash) !== null : null);
+		}),
+	);
+	return (type) => known.get(type) ?? null;
+}
+
+/**
+ * Delete one object the way `confirmFlexDelete()` was answered, then say so:
+ * "Moved … to the trash" with Undo, or the plain "deleted" toast. Errors are
+ * the caller's to explain (`explainDeleteError()`).
+ */
+export async function deleteFlexObject(type: string, key: string, label: string, choice: Exclude<FlexDeleteChoice, false>): Promise<void> {
+	const entry = await deleteObject(type, key, { permanent: choice === 'permanent' });
+	if (entry) {
+		announceTrashed({ type, entries: [entry], label, message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVED', { label }) });
+	} else {
+		toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+	}
 }
 
 /**

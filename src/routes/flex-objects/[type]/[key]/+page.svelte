@@ -9,7 +9,6 @@
 		getDirectories,
 		getDirectoryMetadata,
 		updateObject,
-		deleteObject,
 		getFlexBlueprint,
 		type FlexDirectoryInfo,
 		type FlexObject,
@@ -25,7 +24,7 @@
 	import ObjectInfoButton from '$lib/components/flex-objects/ObjectInfoButton.svelte';
 	import FlexRelatedPanels from '$lib/components/flex-objects/FlexRelatedPanels.svelte';
 	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
-	import { confirmFlexDelete, explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { confirmFlexDelete, deleteFlexObject, explainDeleteError, trashSettingsFrom } from '$lib/stores/flexDelete.svelte';
 	import { normalizeRelated, normalizeRelations, withoutServerKeys } from '$lib/utils/flex-relations';
 	import { toast } from 'svelte-sonner';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
@@ -238,12 +237,18 @@
 	async function requestDelete() {
 		// With relations the confirmation says what else the delete changes,
 		// and a blocked delete explains itself instead of asking.
-		const ok = await confirmFlexDelete({ type, key, label: editTitle, checkReferences: relations !== null });
-		if (!ok) return;
+		// In a collection with a trash it moves there, and the toast offers Undo.
+		const choice = await confirmFlexDelete({
+			type,
+			key,
+			label: editTitle,
+			checkReferences: relations !== null,
+			trash: metadata ? trashSettingsFrom(metadata) : undefined,
+		});
+		if (!choice) return;
 		deleting = true;
 		try {
-			await deleteObject(type, key);
-			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+			await deleteFlexObject(type, key, editTitle || key, choice);
 			goto(`${base}/flex-objects/${type}`);
 		} catch (err) {
 			if (!explainDeleteError(err, editTitle)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
