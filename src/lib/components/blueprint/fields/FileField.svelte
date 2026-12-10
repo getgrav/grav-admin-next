@@ -287,6 +287,11 @@ import { formReadonly } from '../readonly';
 				if (saved?.url) url = saved.url;
 			}
 
+			// A draft's files have no servable URL yet: preview the picked file itself.
+			if (mediaSource?.draft && file.data instanceof Blob) {
+				mediaSource.draft.previews.add(file.name, file.data);
+			}
+
 			// Protect this file from the async "auto-remove dangling entries"
 			// reconciliation until the media list refreshes (see uploadedNames).
 			uploadedNames.add(file.name);
@@ -375,6 +380,8 @@ import { formReadonly } from '../readonly';
 	// server-provided URL kept on the entry (destination/media:// uploads that
 	// never appear in the object media list).
 	function getEntryImageUrl(entry: FileEntry): string | null {
+		const local = mediaSource?.draft?.previews.get(entry.name);
+		if (local && isImageEntry(entry)) return local;
 		const item = findMediaItem(entry.name);
 		if (item && item.type.startsWith('image/')) return getThumbnailUrl(item);
 		if (!isImageEntry(entry)) return null;
@@ -439,6 +446,13 @@ import { formReadonly } from '../readonly';
 		// the page itself and don't queue for deletion.
 		if (useBlueprintUpload && removedPath) {
 			pendingDeletes.add(removedPath);
+		}
+
+		// A create-screen draft: take the file out of the draft so it doesn't
+		// move to the new object, and free its browser preview.
+		if (mediaSource?.draft && removed && !useBlueprintUpload) {
+			mediaSource.draft.previews.revoke(removed.entry.name);
+			mediaSource.draft.removeFile(removed.entry.name);
 		}
 	}
 

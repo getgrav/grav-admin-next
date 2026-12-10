@@ -247,3 +247,41 @@ export function filterSummary(filter: FlexFilter, options: Record<string, string
 			return t('ADMIN_NEXT.FLEX_OBJECTS.FILTER.CONTAINS_VALUE', { value: filter.contains.trim() });
 	}
 }
+
+/**
+ * The `fields=` columns for a list request: the visible columns when any of
+ * them is not one of the directory's own list columns, otherwise `undefined`
+ * so the request stays as 1.4.x and the default list make it.
+ */
+export function listFieldsParam(visible: string[], defaults: string[]): string[] | undefined {
+	const names = visible.filter((n, i) => FIELD_NAME.test(n) && visible.indexOf(n) === i);
+	if (names.length === 0 || visible.every((n) => defaults.includes(n))) return undefined;
+	return names;
+}
+
+/** Whether a row carries a value for a (possibly dotted) data field name, even a null one. */
+function hasField(row: Record<string, unknown>, name: string): boolean {
+	if (name in row) return true;
+	let node: unknown = row;
+	for (const part of name.split('.')) {
+		if (typeof node !== 'object' || node === null || !(part in node)) return false;
+		node = (node as Record<string, unknown>)[part];
+	}
+	return true;
+}
+
+/**
+ * Whether the server honoured `fields=`. A 1.4.x server ignores it and sends
+ * only the list columns, so none of the extra columns is in any row. With no
+ * rows there is nothing to tell, which counts as supported.
+ */
+export function extrasSupported(rows: Record<string, unknown>[], extras: string[]): boolean {
+	if (rows.length === 0 || extras.length === 0) return true;
+	return rows.some((row) => extras.some((name) => hasField(row, name)));
+}
+
+/** What the doctor found, by level. Notes (`info`) are listed but never counted as problems. */
+export function doctorLevels(items: { level: string }[]): { errors: number; warnings: number; info: number } {
+	const count = (level: string) => items.filter((i) => i.level === level).length;
+	return { errors: count('error'), warnings: count('warning'), info: count('info') };
+}

@@ -9,13 +9,15 @@
 	import {
 		getDirectoryMetadata,
 		createObject,
+		deleteDraftMedia,
 		getFlexBlueprint,
 		type FlexDirectoryInfo,
 	} from '$lib/api/endpoints/flexObjects';
 	import type { MediaItem } from '$lib/api/endpoints/media';
 	import type { MediaSource, PageMediaContext } from '$lib/components/media/types';
 	import { newDraftId } from '$lib/utils/draft-id';
-	import { setContext } from 'svelte';
+	import { LocalPreviews } from '$lib/utils/local-previews';
+	import { onDestroy, setContext } from 'svelte';
 	import type { BlueprintSchema, BlueprintField } from '$lib/api/endpoints/blueprints';
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
@@ -48,9 +50,20 @@
 	const usesDraft = $derived(directory?.media?.per_object === true);
 	const draftBase = $derived(usesDraft ? `flex-objects/${type}/drafts/${draftId}` : null);
 
+	/** Browser previews of the files uploaded into the draft (its server URLs aren't served). */
+	const previews = new LocalPreviews();
+	onDestroy(() => previews.revokeAll());
+
+	/** A file removed from a field before the first save leaves the draft, so it isn't moved to the new object. */
+	function removeDraftFile(filename: string) {
+		if (!draftBase) return;
+		deleteDraftMedia(type, draftId, filename).catch((err) => console.warn('[flex-objects] Failed to remove draft file:', err));
+	}
+
 	setContext('mediaSource', (): MediaSource => ({
 		apiBase: draftBase,
 		invalidationKeys: [],
+		draft: draftBase ? { previews, removeFile: removeDraftFile } : undefined,
 	}));
 
 	// Shared media list so file fields can show thumbnails of draft uploads.
@@ -143,6 +156,7 @@
 			blueprint = blueprintResult;
 			directory = meta;
 			configData = seedForm(blueprintResult.fields);
+			previews.revokeAll();
 			draftId = newDraftId();
 			draftMediaItems = [];
 		} catch {
@@ -207,6 +221,7 @@
 			if (afterSave === 'create-new') {
 				// Reset form for another new item, with a fresh draft folder
 				configData = blueprint ? seedForm(blueprint.fields) : {};
+				previews.revokeAll();
 				draftId = newDraftId();
 				draftMediaItems = [];
 			} else if (afterSave === 'list') {

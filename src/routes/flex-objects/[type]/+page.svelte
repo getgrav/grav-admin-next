@@ -33,7 +33,10 @@
 		activeFilters,
 		exportParams,
 		filtersToParams,
+		doctorLevels,
+		extrasSupported,
 		isBulkSettable,
+		listFieldsParam,
 		paramsToState,
 		resolveColumns,
 		stateToParams,
@@ -161,8 +164,9 @@
 	});
 
 	/**
-	 * Set once a load shows the list API leaves out fields that aren't list
-	 * columns, so the chooser stops offering columns that would stay empty.
+	 * Set once a load shows the server ignored `fields=` (Flex Objects 1.4.x
+	 * sends only the list columns), so the chooser stops offering columns that
+	 * would stay empty.
 	 */
 	let extrasMissing = $state(false);
 
@@ -190,6 +194,8 @@
 		return visibleNames.map((n) => byName.get(n)).filter((c): c is FlexColumn => !!c);
 	});
 	const extraVisible = $derived(columns.filter((c) => !listColumns.some((l) => l.name === c.name)).map((c) => c.name));
+	/** Whether the last list request named its columns, so a change back to list columns needs a reload too. */
+	let requestedFields = $state(false);
 
 	// ── Selection and row actions ────────────────────────────────────────
 	let selected = $state<string[]>([]);
@@ -290,6 +296,8 @@
 		if (!directory) return;
 		loading = true;
 		syncUrl();
+		// Fields outside the directory's list columns only come back when asked for.
+		const fieldsParam = isV2 ? listFieldsParam(visibleNames, listColumns.map((c) => c.name)) : undefined;
 		try {
 			const result = await getObjects(type, {
 				page: currentPage,
@@ -298,7 +306,9 @@
 				sort: sortField ?? undefined,
 				order: sortField ? sortOrder : undefined,
 				filterParams: isV2 ? filtersToParams(filters) : undefined,
+				fields: fieldsParam,
 			});
+			requestedFields = !!fieldsParam;
 			// A page past the end (rows deleted, a stale link) falls back to the last one.
 			if (result.objects.length === 0 && currentPage > 1) {
 				currentPage = Math.max(1, result.totalPages);
@@ -306,9 +316,7 @@
 			}
 			data = result;
 			currentPage = result.page;
-			if (extraVisible.length > 0 && result.objects.length > 0 && !extraVisible.some((n) => n in result.objects[0])) {
-				extrasMissing = true;
-			}
+			if (fieldsParam && !extrasSupported(result.objects, extraVisible)) extrasMissing = true;
 			syncUrl();
 		} catch {
 			toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_LOAD_OBJECTS'));
@@ -518,8 +526,10 @@
 	// ── Column chooser ───────────────────────────────────────────────────
 	function setColumns(names: string[] | null) {
 		prefs.setFlexColumns(columnPrefKey, names);
-		// A newly shown extra column needs its data from the server.
-		if (names && names.some((n) => !listColumns.some((c) => c.name === n))) loadObjects();
+		// Extra columns need their data from the server, and going back to the
+		// list columns needs the ones a `fields=` request left out.
+		const wantsExtras = !!names && names.some((n) => !listColumns.some((c) => c.name === n));
+		if (wantsExtras || requestedFields) loadObjects();
 	}
 
 	let filterBar = $state<FlexFilterBar | null>(null);
@@ -629,7 +639,7 @@
 			<Loader2 size={24} class="animate-spin text-muted-foreground" />
 		</div>
 	{:else if directory && data}
-		{#if Array.isArray(directory.doctor) && directory.doctor.length > 0}
+		{#if Array.isArray(directory.doctor) && doctorLevels(directory.doctor).errors + doctorLevels(directory.doctor).warnings > 0}
 			<FlexDoctorNotice items={directory.doctor} />
 		{/if}
 
@@ -659,8 +669,9 @@
 				</div>
 			</div>
 		{:else}
-			<!-- Toolbar -->
-			<div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+			<!-- Toolbar. While rows are selected the bulk bar covers it, so the table doesn't move. -->
+			<div class="relative">
+			<div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 {selected.length > 0 ? 'invisible' : ''}" inert={selected.length > 0}>
 				<div class="relative min-w-40 flex-1">
 					<Search size={14} class="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
 					<input
@@ -705,39 +716,41 @@
 					{/each}
 				</select>
 			</div>
-
-			<FlexFilterChips fields={filterFields} {filters} onchange={setFilters} onedit={(name) => filterBar?.openField(name)} />
-
 			{#if selected.length > 0}
 				<!-- Bulk bar -->
-				<div class="flex flex-wrap items-center gap-2 border-b border-border bg-primary/5 px-4 py-1.5" role="toolbar" aria-label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.TOOLBAR')}>
-					<span class="text-xs font-medium text-foreground">
-						{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.SELECTED', { count: selected.length })}
-					</span>
-					<button type="button" class="text-xs text-muted-foreground hover:text-foreground hover:underline" onclick={() => (selected = [])}>
-						{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.CLEAR_SELECTION')}
-					</button>
-					<div class="ms-auto flex items-center gap-2">
-						{#if bulkBusy}
-							<Loader2 size={14} class="animate-spin text-muted-foreground" />
-						{/if}
-						{#if settableFields.length > 0}
-							<FlexBulkSetMenu fields={settableFields} disabled={bulkBusy} onset={bulkSet} />
-						{/if}
-						{#if canBatchDelete}
-							<button
-								type="button"
-								class="inline-flex h-7 items-center gap-1 rounded-md border border-destructive/40 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-								disabled={bulkBusy}
-								onclick={() => confirmDelete(null)}
-							>
-								<Trash2 size={12} />
-								{i18n.t('ADMIN_NEXT.DELETE')}
-							</button>
-						{/if}
+				<div class="absolute inset-0 border-b border-border bg-background">
+					<div class="flex h-full flex-wrap items-center gap-2 overflow-hidden bg-primary/5 px-4" role="toolbar" aria-label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.TOOLBAR')}>
+						<span class="text-xs font-medium text-foreground">
+							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.SELECTED', { count: selected.length })}
+						</span>
+						<button type="button" class="text-xs text-muted-foreground hover:text-foreground hover:underline" onclick={() => (selected = [])}>
+							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.CLEAR_SELECTION')}
+						</button>
+						<div class="ms-auto flex items-center gap-2">
+							{#if bulkBusy}
+								<Loader2 size={14} class="animate-spin text-muted-foreground" />
+							{/if}
+							{#if settableFields.length > 0}
+								<FlexBulkSetMenu fields={settableFields} disabled={bulkBusy} onset={bulkSet} />
+							{/if}
+							{#if canBatchDelete}
+								<button
+									type="button"
+									class="inline-flex h-7 items-center gap-1 rounded-md border border-destructive/40 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+									disabled={bulkBusy}
+									onclick={() => confirmDelete(null)}
+								>
+									<Trash2 size={12} />
+									{i18n.t('ADMIN_NEXT.DELETE')}
+								</button>
+							{/if}
+						</div>
 					</div>
 				</div>
 			{/if}
+			</div>
+
+			<FlexFilterChips fields={filterFields} {filters} onchange={setFilters} onedit={(name) => filterBar?.openField(name)} />
 
 			{#if data.total === 0}
 				<!-- Search or filters match nothing -->

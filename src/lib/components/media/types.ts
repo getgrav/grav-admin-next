@@ -1,4 +1,5 @@
 import type { MediaItem } from '$lib/api/endpoints/media';
+import type { LocalPreviews } from '$lib/utils/local-previews';
 
 /**
  * Shared reactive context for page media items.
@@ -47,6 +48,19 @@ export interface PageMediaContext {
 export interface MediaSource {
 	apiBase: string | null;
 	invalidationKeys: string[];
+	/**
+	 * Set by a create screen whose uploads go into a draft folder (Flex
+	 * Objects). The server URLs of draft files aren't served by the web
+	 * server, so file fields preview the picked File from the browser, and
+	 * tell the host when a file is removed so it can leave the draft.
+	 */
+	draft?: DraftMedia;
+}
+
+export interface DraftMedia {
+	previews: LocalPreviews;
+	/** A file was removed from a field before the first save. */
+	removeFile(filename: string): void;
 }
 
 /** Which picker tab a value came from — also the `sources` blueprint vocabulary. */

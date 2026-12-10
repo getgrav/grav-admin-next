@@ -1,4 +1,4 @@
-import { api } from '../client';
+import { api, ApiRequestError } from '../client';
 import { extractEtag } from '$lib/utils/etag';
 import type { BlueprintSchema } from './blueprints';
 import type { FlexFilterKind } from '$lib/utils/flex-list';
@@ -58,7 +58,7 @@ export interface FlexCan {
 }
 
 export interface FlexDoctorItem {
-	level: 'error' | 'warning';
+	level: 'error' | 'warning' | 'info';
 	message: string;
 	hint?: string;
 }
@@ -106,6 +106,8 @@ export interface FlexDirectoryInfo {
 export interface FlexDoctorCounts {
 	errors: number;
 	warnings: number;
+	/** Notes never count toward the badge; sent by newer servers only. */
+	info?: number;
 }
 
 /**
@@ -239,6 +241,8 @@ export async function getObjects(
 		filters?: Record<string, string | number | boolean | null | undefined>;
 		/** Ready-made `filters[...]` query params (Flex Objects 2.0 operators). */
 		filterParams?: Record<string, string>;
+		/** Data field names to return as columns (`fields=a,b,c`, Flex Objects 2.0); 1.4.x ignores it. */
+		fields?: string[];
 	} = {},
 ): Promise<FlexObjectsPage> {
 	const params: Record<string, string> = {};
@@ -254,6 +258,7 @@ export async function getObjects(
 		}
 	}
 	if (options.filterParams) Object.assign(params, options.filterParams);
+	if (options.fields?.length) params.fields = options.fields.join(',');
 
 	const body = await api.getFullBody<PaginatedFlexBody>(
 		`/flex-objects/${type}`,
@@ -310,6 +315,19 @@ export async function updateObject(
 		object: result.data,
 		etag: extractEtag(result.headers),
 	};
+}
+
+/**
+ * Remove a file uploaded to a create-screen draft (Flex Objects 2.0), so it
+ * doesn't move to the new object. A file the draft no longer has (404) is fine.
+ */
+export async function deleteDraftMedia(type: string, draft: string, filename: string): Promise<void> {
+	try {
+		await api.delete(`/flex-objects/${type}/drafts/${draft}/media/${encodeURIComponent(filename)}`);
+	} catch (err) {
+		if (err instanceof ApiRequestError && err.status === 404) return;
+		throw err;
+	}
 }
 
 export async function deleteObject(type: string, key: string): Promise<void> {

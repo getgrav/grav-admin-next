@@ -2,10 +2,13 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { AlertTriangle, CircleAlert } from 'lucide-svelte';
 	import type { FlexDoctorItem } from '$lib/api/endpoints/flexObjects';
+	import { doctorLevels } from '$lib/utils/flex-list';
 
 	/**
 	 * Problems the Flex Objects doctor found in this directory's blueprint.
-	 * The API only sends them to super admins.
+	 * The API only sends them to super admins. Notes (`info`) are listed when
+	 * the box is open but don't count, and a directory with only notes shows
+	 * no box at all (the caller checks).
 	 */
 	interface Props {
 		items: FlexDoctorItem[];
@@ -13,8 +16,9 @@
 
 	let { items }: Props = $props();
 
-	const errors = $derived(items.filter((i) => i.level === 'error').length);
-	const warnings = $derived(items.length - errors);
+	const levels = $derived(doctorLevels(items));
+	const errors = $derived(levels.errors);
+	const warnings = $derived(levels.warnings);
 </script>
 
 <details
@@ -37,9 +41,15 @@
 				<span
 					class="mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase {item.level === 'error'
 						? 'bg-destructive/15 text-destructive'
-						: 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}"
+						: item.level === 'info'
+							? 'bg-muted text-muted-foreground'
+							: 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}"
 				>
-					{item.level === 'error' ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DOCTOR.ERROR') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DOCTOR.WARNING')}
+					{item.level === 'error'
+						? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DOCTOR.ERROR')
+						: item.level === 'info'
+							? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DOCTOR.INFO')
+							: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DOCTOR.WARNING')}
 				</span>
 				<div class="min-w-0 text-foreground">
 					<p>{item.message}</p>

@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	activeFilters,
+	doctorLevels,
+	extrasSupported,
+	listFieldsParam,
 	exportParams,
 	filtersToParams,
 	isBulkSettable,
@@ -151,4 +154,41 @@ test('only single-value boolean and choice fields can be set in bulk', () => {
 	assert.equal(isBulkSettable({ type: 'select', filter: 'select', multiple: true }), false);
 	assert.equal(isBulkSettable({ type: 'selectize', filter: 'select' }), false);
 	assert.equal(isBulkSettable({ type: 'text', filter: 'text' }), false);
+});
+
+test('fields= is only requested when a visible column is outside the list columns', () => {
+	const defaults = ['title', 'author'];
+	assert.equal(listFieldsParam(['title', 'author'], defaults), undefined);
+	assert.equal(listFieldsParam(['author'], defaults), undefined);
+	assert.deepEqual(listFieldsParam(['title', 'price', 'address.city'], defaults), ['title', 'price', 'address.city']);
+	assert.deepEqual(listFieldsParam(['price', 'price'], defaults), ['price']);
+	assert.equal(listFieldsParam([], defaults), undefined);
+});
+
+test('names the API would reject are not sent in fields=', () => {
+	assert.deepEqual(listFieldsParam(['title', 'a,b', 'price'], ['title']), ['title', 'price']);
+});
+
+test('a server that ignored fields= is told by the extra columns missing from every row', () => {
+	const oldServer = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }];
+	assert.equal(extrasSupported(oldServer, ['price']), false);
+	const newServer = [{ key: 'a', title: 'A', price: null }, { key: 'b', title: 'B', price: 4 }];
+	assert.equal(extrasSupported(newServer, ['price']), true);
+	assert.equal(extrasSupported([{ key: 'a', address: { city: 'Oslo' } }], ['address.city']), true);
+	assert.equal(extrasSupported([{ key: 'a', title: 'A' }], ['address.city']), false);
+});
+
+test('nothing to check counts as supported', () => {
+	assert.equal(extrasSupported([], ['price']), true);
+	assert.equal(extrasSupported([{ key: 'a' }], []), true);
+});
+
+test('doctor notes are listed but not counted as problems', () => {
+	assert.deepEqual(doctorLevels([{ level: 'info' }, { level: 'info' }]), { errors: 0, warnings: 0, info: 2 });
+	assert.deepEqual(doctorLevels([{ level: 'error' }, { level: 'warning' }, { level: 'warning' }, { level: 'info' }]), {
+		errors: 1,
+		warnings: 2,
+		info: 1,
+	});
+	assert.deepEqual(doctorLevels([]), { errors: 0, warnings: 0, info: 0 });
 });
