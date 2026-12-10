@@ -202,7 +202,7 @@
 			const result = await createObject(type, saveData);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.OBJECT_CREATED'));
 			// A create only answers with the `list` tag, so refresh the sidebar count here.
-			void sidebarStore.fetchBadges();
+			void sidebarStore.load();
 
 			if (afterSave === 'create-new') {
 				// Reset form for another new item, with a fresh draft folder
