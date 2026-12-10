@@ -11,9 +11,10 @@
 		type FlexColumn,
 	} from '$lib/utils/flex-cell';
 	import type { FlexObject } from '$lib/api/endpoints/flexObjects';
+	import { normalizeRelated } from '$lib/utils/flex-relations';
 	import FlexCellValue from './FlexCellValue.svelte';
 	import FlexMediaCell from './FlexMediaCell.svelte';
-	import { CircleCheck, CircleX, ExternalLink, Loader2 } from 'lucide-svelte';
+	import { AlertTriangle, CircleCheck, CircleX, ExternalLink, Loader2 } from 'lucide-svelte';
 
 	/**
 	 * One cell of a Flex list table, typed by its column: toggles as icons,
@@ -36,6 +37,8 @@
 	let { obj, col, href, onopen, ontoggle, busy = false }: Props = $props();
 
 	const value = $derived(cellValue(obj, col.name));
+	/** A relation column shows the related objects' labels (Flex Objects 2.0 `__related`). */
+	const related = $derived(obj.__related ? (normalizeRelated(obj.__related)?.[col.name] ?? null) : null);
 	const linked = $derived(col.link === 'edit' && !!href);
 	// Only an absolute http(s) value becomes an external link below (isUrlValue):
 	// a stored `javascript:` or `data:` value, even in a `type: url` column, stays plain text.
@@ -65,6 +68,21 @@
 	{:else}
 		<CircleX size={16} class="text-red-400" />
 	{/if}
+{:else if related && !col.options && !linked}
+	<div class="flex flex-wrap gap-1">
+		{#each related.slice(0, 5) as stub (stub.key)}
+			<span
+				class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium {stub.missing ? 'bg-warning/15 text-warning' : 'bg-muted text-foreground'}"
+				title={stub.missing ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.MISSING', { key: stub.key }) : stub.label ? stub.key : undefined}
+			>
+				{#if stub.missing}<AlertTriangle size={10} />{/if}
+				{stub.label ?? stub.key}
+			</span>
+		{/each}
+		{#if related.length > 5}
+			<span class="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">+{related.length - 5}</span>
+		{/if}
+	</div>
 {:else if FLEX_MEDIA_TYPES.has(col.type)}
 	{#if linked}
 		<a class="inline-flex max-w-full" {href} onclick={onopen ? linkClick(onopen) : undefined}>

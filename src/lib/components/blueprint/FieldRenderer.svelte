@@ -41,6 +41,7 @@
 	import FieldDescription from './FieldDescription.svelte';
 	import PageExistsField from './fields/PageExistsField.svelte';
 	import ColorPickerField from './fields/ColorPickerField.svelte';
+	import RelationField from './fields/RelationField.svelte';
 	import { customFieldRegistry } from '$lib/stores/customFields.svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { fieldMatches } from '$lib/utils/field-filter';
@@ -114,7 +115,7 @@
 		'radio', 'datetime', 'dateformat',
 		'filepicker', 'mediapicker', 'pagemediaselect', 'file', 'media',
 		'pages', 'parents', 'taxonomy', 'cron', 'multilevel',
-		'iconpicker', 'permissions', 'acl_picker', 'themeselect',
+		'iconpicker', 'permissions', 'acl_picker', 'themeselect', 'relation',
 	]);
 
 	const isBlurCommit = $derived(blurCommitTypes.has(field.type));
@@ -696,6 +697,12 @@
 
 {:else if field.type === 'selectize'}
 	<SelectizeField {field} {value} onchange={committingOnchange} error={fieldError} />
+
+{:else if field.type === 'relation'}
+	<!-- Flex Objects 2.0 relation: picks objects of another directory by label,
+	     or from the field's `options` (the account groups). It comes before the
+	     custom field branch, so a plugin field named `relation` doesn't replace it. -->
+	<RelationField {field} {value} onchange={committingOnchange} error={fieldError} {controlId} />
 
 {:else if field.type === 'cron'}
 	<CronField {field} {value} onchange={committingOnchange} />
