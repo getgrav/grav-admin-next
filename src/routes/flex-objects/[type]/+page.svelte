@@ -260,7 +260,9 @@
 	function syncUrl() {
 		const qs = toQueryString(stateToParams(currentState(), listDefaults));
 		const next = `${page.url.pathname}${qs ? `?${qs}` : ''}`;
-		if (next !== `${page.url.pathname}${page.url.search}`) {
+		// Compare with the address bar: `page.url` keeps the address the page was entered with
+		// and doesn't follow `replaceState`, so it would skip a change back to that address.
+		if (next !== `${location.pathname}${location.search}`) {
 			try {
 				replaceState(next, page.state);
 			} catch {
