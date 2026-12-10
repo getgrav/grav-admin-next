@@ -193,8 +193,10 @@
 			invalidations.subscribe('users:*', onContentChange),
 			invalidations.subscribe('media:*', onContentChange),
 			invalidations.subscribe('config:*', reloadSidebarBadges),
-			// Flex Objects deletes (single or batch) change the sidebar counts,
-			// which come with the sidebar items rather than a badge endpoint.
+			// Flex Objects creates and deletes (single or batch) change the sidebar
+			// counts: reload the items (1.4.x carries the count there) and then the
+			// live badges (2.0 has a count endpoint that overrides it).
+			invalidations.subscribe('flex-objects:*:create', reloadSidebar),
 			invalidations.subscribe('flex-objects:*:delete', reloadSidebar),
 		];
 		return () => {
