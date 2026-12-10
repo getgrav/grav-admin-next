@@ -365,3 +365,28 @@ export function batchTrashEntries(results: Array<{ ok: boolean; trash?: unknown 
 	}
 	return [...ids];
 }
+
+/** The results of several restores (an Undo of a bulk delete restores one batch per item) as one. */
+export function mergeRestoreResults(results: TrashRestoreResult[]): TrashRestoreResult {
+	return {
+		restored: results.flatMap((r) => r.restored),
+		relinked: results.flatMap((r) => r.relinked),
+		skipped: results.flatMap((r) => r.skipped),
+		dangling: results.flatMap((r) => r.dangling),
+		lost: results.flatMap((r) => r.lost),
+	};
+}
+
+/**
+ * The label of a key a nullified reference lost, from the batch's entries.
+ * The key belongs to whatever the relation points at, which is not always the
+ * entry's own collection (a cascade two levels down clears references to the
+ * middle collection), so an entry of `preferType` wins, then the only entry
+ * with that key. `null` when no entry or more than one other entry has it.
+ */
+export function removedLabel(entries: Array<{ type: string; key: string; label: string }>, key: string, preferType: string): string | null {
+	const matches = entries.filter((e) => e.key === key);
+	const preferred = matches.find((e) => e.type === preferType);
+	if (preferred) return preferred.label;
+	return matches.length === 1 ? matches[0].label : null;
+}

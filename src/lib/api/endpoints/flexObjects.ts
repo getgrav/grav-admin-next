@@ -4,6 +4,8 @@ import type { BlueprintSchema } from './blueprints';
 import type { FlexFilterKind } from '$lib/utils/flex-list';
 import { mediaFailedNames } from '$lib/utils/draft-upload';
 import { normalizeReferences, type FlexReferences } from '$lib/utils/flex-relations';
+import { keptCache } from '$lib/utils/kept-cache';
+import { invalidations } from '$lib/stores/invalidation.svelte';
 
 // --- Directory config types ---
 
@@ -393,19 +395,18 @@ export async function getReferences(type: string, key: string): Promise<FlexRefe
 
 /**
  * Directory metadata kept for a short while, for relation pickers that need
- * to know whether the user may browse a target directory. A failure (no
- * access, unknown type) answers `null` and is not kept.
+ * to know whether the user may browse a target directory, and for delete
+ * confirmations that need its trash settings. A failure (no access, unknown
+ * type) answers `null` and is not kept. Kept per account and server, and
+ * forgotten when a collection's blueprint or the plugins change.
  */
-const metadataCache = new Map<string, { at: number; promise: Promise<FlexDirectoryInfo | null> }>();
+const metadataCache = keptCache<FlexDirectoryInfo>();
+for (const pattern of ['flex-objects:*:builder', 'flex-objects:*:metadata', 'plugins:*', 'config:*']) {
+	invalidations.subscribe(pattern, () => metadataCache.clear());
+}
+
 export function getDirectoryMetadataCached(type: string, maxAgeMs = 60_000): Promise<FlexDirectoryInfo | null> {
-	const hit = metadataCache.get(type);
-	if (hit && Date.now() - hit.at < maxAgeMs) return hit.promise;
-	const promise = getDirectoryMetadata(type).catch(() => {
-		metadataCache.delete(type);
-		return null;
-	});
-	metadataCache.set(type, { at: Date.now(), promise });
-	return promise;
+	return metadataCache.get(`${api.cacheScope()}|${type}`, () => getDirectoryMetadata(type), maxAgeMs).catch(() => null);
 }
 
 export async function getFlexBlueprint(type: string): Promise<BlueprintSchema> {

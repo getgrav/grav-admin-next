@@ -1,4 +1,4 @@
-import { api } from '../client';
+import { api, unexpectedResponse } from '../client';
 import {
 	readRestoreResult,
 	readTrashDetail,
@@ -57,8 +57,9 @@ export async function listTrash(type: string, options: { page?: number; perPage?
 }
 
 export async function getTrashEntry(type: string, id: string): Promise<TrashDetail> {
-	const detail = readTrashDetail(await api.get<unknown>(path(type, id)));
-	if (!detail) throw new Error('Unexpected trash entry');
+	const raw = await api.get<unknown>(path(type, id));
+	const detail = readTrashDetail(raw);
+	if (!detail) throw unexpectedResponse(raw, 'GET', path(type, id), 'a trash entry');
 	return detail;
 }
 

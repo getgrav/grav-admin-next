@@ -179,11 +179,23 @@ async function cascadeTrash(refs: Awaited<ReturnType<typeof getReferences>>): Pr
  * Delete one object the way `confirmFlexDelete()` was answered, then say so:
  * "Moved … to the trash" with Undo, or the plain "deleted" toast. Errors are
  * the caller's to explain (`explainDeleteError()`).
+ *
+ * Only a move to the trash offers Undo: a plain delete in a collection
+ * without a trash can still answer with a trash entry when it cascaded into
+ * one, and that entry belongs to the other collection. Undo needs `create`
+ * (`canRestore`, looked up from the metadata when left out).
  */
-export async function deleteFlexObject(type: string, key: string, label: string, choice: Exclude<FlexDeleteChoice, false>): Promise<void> {
+export async function deleteFlexObject(
+	type: string,
+	key: string,
+	label: string,
+	choice: Exclude<FlexDeleteChoice, false>,
+	opts: { canRestore?: boolean } = {},
+): Promise<void> {
 	const entry = await deleteObject(type, key, { permanent: choice === 'permanent' });
-	if (entry) {
-		announceTrashed({ type, entries: [entry], label, message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVED', { label }) });
+	if (entry && choice === 'trash') {
+		const canRestore = opts.canRestore ?? (await getDirectoryMetadataCached(type))?.can?.create !== false;
+		announceTrashed({ type, entries: [entry], label, canRestore, message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVED', { label }) });
 	} else {
 		toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
 	}

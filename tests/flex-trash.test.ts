@@ -5,6 +5,7 @@ import {
 	batchTrashEntries,
 	expiresAt,
 	groupByType,
+	mergeRestoreResults,
 	mediaNames,
 	readRestoreResult,
 	readTrashDetail,
@@ -12,6 +13,7 @@ import {
 	readTrashRefusal,
 	readTrashSettings,
 	relinkGroups,
+	removedLabel,
 	restoreLines,
 	restoreNeedsConfirm,
 	trashReferencesLines,
@@ -180,4 +182,38 @@ test('batchTrashEntries: one id per batch from a batch delete', () => {
 		]),
 		['a', 'b'],
 	);
+});
+
+test('mergeRestoreResults: one report for the batches of a bulk Undo', () => {
+	const merged = mergeRestoreResults([
+		{ restored: [{ type: 'authors', key: 'a' }], relinked: [], skipped: [], dangling: [], lost: [{ type: 'notes', key: 'n1' }] },
+		{
+			restored: [{ type: 'authors', key: 'b' }, { type: 'books', key: 'x' }],
+			relinked: [{ type: 'books', key: 'y', relation: 'editor' }],
+			skipped: [{ type: 'books', key: 'z', relation: 'editor', reason: 'changed' }],
+			dangling: [],
+			lost: [],
+		},
+	]);
+	assert.deepEqual(merged.restored.map((r) => r.key), ['a', 'b', 'x']);
+	assert.equal(merged.relinked.length, 1);
+	assert.equal(merged.skipped[0].reason, 'changed');
+	assert.deepEqual(merged.lost, [{ type: 'notes', key: 'n1' }]);
+	assert.deepEqual(mergeRestoreResults([]), { restored: [], relinked: [], skipped: [], dangling: [], lost: [] });
+});
+
+test('removedLabel: a key cleared further down a cascade finds its entry in another collection', () => {
+	const entries = [
+		{ type: 'authors', key: 'tolkien', label: 'J.R.R. Tolkien' },
+		{ type: 'books', key: 'hobbit', label: 'The Hobbit' },
+		{ type: 'books', key: 'same', label: 'Book same' },
+		{ type: 'reviews', key: 'same', label: 'Review same' },
+	];
+	// authors → books → magazines.featured_book: the key is a book's.
+	assert.equal(removedLabel(entries, 'hobbit', 'authors'), 'The Hobbit');
+	assert.equal(removedLabel(entries, 'tolkien', 'authors'), 'J.R.R. Tolkien');
+	// Two collections share the key: the preferred one wins, otherwise nothing is guessed.
+	assert.equal(removedLabel(entries, 'same', 'reviews'), 'Review same');
+	assert.equal(removedLabel(entries, 'same', 'authors'), null);
+	assert.equal(removedLabel(entries, 'missing', 'authors'), null);
 });

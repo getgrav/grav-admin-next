@@ -7,6 +7,8 @@
 		type FlexObjectsPage,
 	} from '$lib/api/endpoints/flexObjects';
 	import { i18n } from '$lib/stores/i18n.svelte';
+	import { invalidations } from '$lib/stores/invalidation.svelte';
+	import { untrack } from 'svelte';
 	import { confirmFlexDelete, deleteFlexObject, explainDeleteError } from '$lib/stores/flexDelete.svelte';
 	import { objectHref } from '$lib/utils/flex-relations';
 	import { Button } from '$lib/components/ui/button';
@@ -47,6 +49,7 @@
 	let sortField = $state<string | null>(null);
 	let sortOrder = $state<'asc' | 'desc'>('asc');
 	let deletingKey = $state<string | null>(null);
+	let loadSeq = 0;
 
 	const columns = $derived.by<FlexColumn[]>(() => {
 		const fields = detail.fields ?? {};
@@ -92,6 +95,21 @@
 		void loadObjects(relationType, foreignKey, value, page, limit, sort, order);
 	});
 
+	// A change to the related collection elsewhere (an Undo that restored an item, an edit in
+	// another tab) reloads the rows and the count. Not during this table's own delete, which
+	// reloads when it's done.
+	$effect(() => {
+		const relationType = detail.relation.type;
+		return invalidations.subscribe(`flex-objects:${relationType}:*`, () => {
+			if (deletingKey) return;
+			untrack(() => void reload());
+		});
+	});
+
+	function reload() {
+		return loadObjects(detail.relation.type, detail.relation.foreign_key, localValue, currentPage, perPage, sortField, sortOrder);
+	}
+
 	function formatLabel(name: string): string {
 		return name
 			.replace(/_/g, ' ')
@@ -107,22 +125,26 @@
 		sort: string | null,
 		order: 'asc' | 'desc',
 	) {
+		const seq = ++loadSeq;
 		loading = true;
 		error = false;
 		try {
-			data = await getObjects(type, {
+			const result = await getObjects(type, {
 				page,
 				perPage: limit,
 				sort: sort ?? undefined,
 				order: sort ? order : undefined,
 				filters: { [foreignKey]: value },
 			});
+			// A newer load (another page, sort, or a reload) took over meanwhile.
+			if (seq !== loadSeq) return;
+			data = result;
 			if (currentPage !== data.page) currentPage = data.page;
 			ontotal?.(data.total);
 		} catch {
-			error = true;
+			if (seq === loadSeq) error = true;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -166,15 +188,7 @@
 		try {
 			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
 			await deleteFlexObject(detail.relation.type, object.key, label, choice);
-			await loadObjects(
-				detail.relation.type,
-				detail.relation.foreign_key,
-				localValue,
-				currentPage,
-				perPage,
-				sortField,
-				sortOrder,
-			);
+			await reload();
 		} catch (err) {
 			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
 			if (!explainDeleteError(err, label)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));

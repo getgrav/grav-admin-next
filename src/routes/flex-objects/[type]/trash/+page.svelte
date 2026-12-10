@@ -62,6 +62,8 @@
 	const can = $derived(directory?.can ?? null);
 	const canDelete = $derived(!!can?.delete);
 	const canRestore = $derived(!!can?.create);
+	/** The detail sheet needs `read` as well as `delete` (`GET trash/{id}`). */
+	const canRead = $derived(!!can?.read);
 	const fields = $derived<FlexFieldInfo[] | null>(Array.isArray(directory?.fields) ? directory.fields : null);
 	const title = $derived(directory?.title ?? type);
 	const isSearching = $derived(search.trim() !== '');
@@ -118,7 +120,8 @@
 				// The search total counts only the matches; ask for the whole trash's size alongside.
 				listTrash(requested, { page: 1, perPage: 1 })
 					.then((all) => {
-						if (requested === type) allCount = all.total;
+						// Not when a later load (search cleared, an item purged) already counted.
+						if (seq === loadSeq && requested === type) allCount = all.total;
 					})
 					.catch(() => {
 						/* keep the last known count */
@@ -173,46 +176,47 @@
 		menuFor = null;
 		let detail = known;
 		if (scope === 'batch' && (item.batch_size > 1 || !detail)) {
-			// The list doesn't say what a batch re-links or lost; the entry does.
-			if (!detail) {
+			// The list doesn't say what a batch re-links or lost; the entry does (with `read`).
+			if (!detail && canRead) {
 				try {
 					busyId = item.id;
 					detail = await getTrashEntry(type, item.id);
-				} catch {
-					detail = null;
+				} catch (err) {
+					// Without the entry the confirmation can't say what comes back: stop here.
+					explainTrashError(err, { action: 'restore' });
+					return;
 				} finally {
 					busyId = null;
 				}
 			}
-			if (detail && restoreNeedsConfirm(detail)) {
-				const count = detail.batch_entries.length + detail.batch_hidden;
+			// Without the entry (no `read`), a batch still confirms with its size.
+			if (detail ? restoreNeedsConfirm(detail) : item.batch_size > 1) {
+				const count = detail ? detail.batch_entries.length + detail.batch_hidden : item.batch_size;
 				const ok = await dialogs.confirm({
 					title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORE_TITLE', { label: item.label }),
 					message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORE_MESSAGE', { count }),
-					items: restoreLines(detail, trashTitleOf, i18n),
+					items: detail ? restoreLines(detail, trashTitleOf, i18n) : [],
 					confirmLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORE_ALL', { count }),
 				});
 				if (!ok) return;
 			}
 		}
-		busyId = item.id;
-		try {
-			await restoreWithFeedback({
-				type,
-				id: item.id,
-				scope,
-				label: item.label,
-				labels: labelsOf(detail, item),
-				// Also after a later "Restore the whole batch" or "Retry" from the refusal dialog.
-				onRestored: () => {
-					if (openItem?.id === item.id) openItem = null;
-					if (busyId === null) void loadTrash();
-				},
-			});
-		} finally {
-			busyId = null;
-			await loadTrash();
-		}
+		await restoreWithFeedback({
+			type,
+			id: item.id,
+			scope,
+			label: item.label,
+			labels: labelsOf(detail, item),
+			onRestored: () => {
+				if (openItem?.id === item.id) openItem = null;
+			},
+			// Also around a later "Restore the whole batch" or "Retry" from the refusal dialog:
+			// the other actions wait, and the list reloads when it's done.
+			onBusy: (busy) => {
+				busyId = busy ? item.id : null;
+				if (!busy) void loadTrash();
+			},
+		});
 	}
 
 	/** Delete an entry's whole batch for good, after a destructive confirmation. */
@@ -313,7 +317,7 @@
 							</p>
 						{/if}
 					</div>
-					{#if data && (data.total > 0 || isSearching)}
+					{#if data && (allCount ?? data.total) > 0}
 						<Button variant="outline" size="sm" onclick={empty} disabled={busyId !== null}>
 							{#if busyId === '*'}<Loader2 size={14} class="animate-spin" />{:else}<Trash2 size={14} />{/if}
 							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.EMPTY_TRASH')}
@@ -435,14 +439,18 @@
 						{#each data.items as item, index (item.id)}
 							<tr class="group border-b border-border transition-colors hover:bg-muted/50 {busyId === item.id ? 'opacity-60' : ''}">
 								<td class="max-w-0 px-4 py-2.5 text-sm">
-									<button
-										type="button"
-										class="block max-w-full truncate text-start font-medium text-primary-text hover:underline"
-										title={item.label}
-										onclick={() => (openItem = item)}
-									>
-										{item.label}
-									</button>
+									{#if canRead}
+										<button
+											type="button"
+											class="block max-w-full truncate text-start font-medium text-primary-text hover:underline"
+											title={item.label}
+											onclick={() => (openItem = item)}
+										>
+											{item.label}
+										</button>
+									{:else}
+										<span class="block max-w-full truncate font-medium text-foreground" title={item.label}>{item.label}</span>
+									{/if}
 									<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 										<span class="truncate font-mono">{item.key}</span>
 										{#if item.media}
@@ -461,7 +469,8 @@
 									{#if item.root && item.batch_size > 1}
 										<button
 											type="button"
-											class="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground hover:underline"
+											class="inline-flex items-center gap-1.5 text-muted-foreground enabled:hover:text-foreground enabled:hover:underline"
+											disabled={!canRead}
 											onclick={() => (openItem = item)}
 										>
 											<Layers size={13} />
@@ -470,8 +479,9 @@
 									{:else if !item.root}
 										<button
 											type="button"
-											class="inline-flex max-w-full items-center gap-1.5 text-muted-foreground hover:text-foreground hover:underline"
+											class="inline-flex max-w-full items-center gap-1.5 text-muted-foreground enabled:hover:text-foreground enabled:hover:underline"
 											title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETED_ALONG', { label: item.batch_root.label, title: trashTitleOf(item.batch_root.type) })}
+											disabled={!canRead}
 											onclick={() => (openItem = item)}
 										>
 											<Layers size={13} class="shrink-0" />
@@ -493,10 +503,12 @@
 											disabled={busyId !== null}
 										>
 											{#snippet trigger()}<MoreHorizontal size={16} />{/snippet}
-											<button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm hover:bg-accent" onclick={() => { menuFor = null; openItem = item; }}>
-												<Eye size={14} class="text-muted-foreground" />
-												{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.VIEW')}
-											</button>
+											{#if canRead}
+												<button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm hover:bg-accent" onclick={() => { menuFor = null; openItem = item; }}>
+													<Eye size={14} class="text-muted-foreground" />
+													{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.VIEW')}
+												</button>
+											{/if}
 											{#if canRestore}
 												<button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm hover:bg-accent" onclick={() => restore(item)}>
 													<Undo2 size={14} class="text-muted-foreground" />
@@ -505,7 +517,9 @@
 														: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORE')}
 												</button>
 											{/if}
-											<div class="my-1 border-t border-border"></div>
+											{#if canRead || canRestore}
+												<div class="my-1 border-t border-border"></div>
+											{/if}
 											<button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-destructive hover:bg-destructive/10" onclick={() => purge(item)}>
 												<Trash2 size={14} />
 												{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY')}

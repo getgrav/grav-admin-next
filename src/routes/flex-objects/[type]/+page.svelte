@@ -506,7 +506,7 @@
 		const choice = await confirmFlexDelete({ type, key: obj.key, label, checkReferences: relations !== null, trash });
 		if (!choice) return;
 		try {
-			await deleteFlexObject(type, obj.key, label, choice);
+			await deleteFlexObject(type, obj.key, label, choice, { canRestore: can?.create !== false });
 			selected = selected.filter((k) => k !== obj.key);
 			await loadObjects();
 			refreshTrashCount();
@@ -535,7 +535,9 @@
 		deleting = true;
 		try {
 			if (deleteTarget) {
-				await deleteFlexObject(type, deleteTarget.key, rowLabel(deleteTarget.key), deleteMode === 'plain' ? 'delete' : deleteMode);
+				await deleteFlexObject(type, deleteTarget.key, rowLabel(deleteTarget.key), deleteMode === 'plain' ? 'delete' : deleteMode, {
+					canRestore: can?.create !== false,
+				});
 				selected = selected.filter((k) => k !== deleteTarget?.key);
 			} else {
 				const keys = [...selected];
@@ -543,11 +545,14 @@
 				// Keys a relation blocked get a "Show why" that lists what points at them.
 				const blocked = blockedBatchGroups(result.results, rowLabel);
 				const entries = batchTrashEntries(result.results);
-				if (result.failed === 0 && entries.length > 0) {
-					// Undo restores every batch this delete put in the trash.
+				if (result.failed === 0 && entries.length > 0 && deleteMode === 'trash') {
+					// Undo restores every batch this delete put in the trash. A plain delete
+					// that cascaded into a collection with a trash answers with entries too,
+					// but those belong to that collection: no Undo here.
 					announceTrashed({
 						type,
 						entries,
+						canRestore: can?.create !== false,
 						label: keys.length === 1 ? rowLabel(keys[0]) : '',
 						message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVED_BULK', { count: result.ok }),
 					});

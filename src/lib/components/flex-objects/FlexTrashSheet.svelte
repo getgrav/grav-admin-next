@@ -6,7 +6,7 @@
 	import { trashTitleOf } from '$lib/stores/flexTrash.svelte';
 	import { FLEX_DATE_TYPES, FLEX_MEDIA_TYPES, cellValue, isScalarArray, type FlexColumn } from '$lib/utils/flex-cell';
 	import { humanizeField, labelsFromRows, relationKeys } from '$lib/utils/flex-relations';
-	import { expiresAt, groupByType, mediaNames, type TrashDetail, type TrashItem } from '$lib/utils/flex-trash';
+	import { expiresAt, groupByType, mediaNames, removedLabel, type TrashDetail, type TrashItem } from '$lib/utils/flex-trash';
 	import { timeAgo } from '$lib/utils/time-ago';
 	import { Button } from '$lib/components/ui/button';
 	import LoadErrorState from '$lib/components/ui/LoadErrorState.svelte';
@@ -102,6 +102,16 @@
 
 	function batchLabel(t: string, k: string): string | null {
 		return detail?.batch_entries.find((e) => e.type === t && e.key === k)?.label ?? null;
+	}
+
+	/**
+	 * The label of a key a cleared reference lost. The key is of the relation's
+	 * target, which is known for this collection's own fields; a reference
+	 * cleared further down a cascade points at a collection in between.
+	 */
+	function removedKeyLabel(n: { type: string; relation: string }, k: string): string {
+		const target = n.type === type ? fields?.find((f) => f.name === n.relation)?.relation?.to : undefined;
+		return removedLabel(detail?.batch_entries ?? [], k, target ?? type) ?? k;
 	}
 
 	const deletedWhen = $derived(timeAgo(item.deleted_at * 1000, i18n.t));
@@ -245,7 +255,7 @@
 									? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RELINK_GONE')
 									: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RELINK_LINE', {
 											field: (n.type === type ? fields?.find((f) => f.name === n.relation)?.label : undefined) ?? humanizeField(n.relation),
-											values: n.removed.map((k) => batchLabel(type, k) ?? k).join(', '),
+											values: n.removed.map((k) => removedKeyLabel(n, k)).join(', '),
 										})}
 							</span>
 						</li>

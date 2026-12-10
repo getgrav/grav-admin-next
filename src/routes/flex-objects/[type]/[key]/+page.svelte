@@ -248,7 +248,7 @@
 		if (!choice) return;
 		deleting = true;
 		try {
-			await deleteFlexObject(type, key, editTitle || key, choice);
+			await deleteFlexObject(type, key, editTitle || key, choice, metadata?.can ? { canRestore: metadata.can.create } : {});
 			goto(`${base}/flex-objects/${type}`);
 		} catch (err) {
 			if (!explainDeleteError(err, editTitle)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));

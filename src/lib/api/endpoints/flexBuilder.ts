@@ -1,5 +1,7 @@
 import { api, ApiRequestError } from '../client';
 import type { FlexOverviewEntry } from './flexObjects';
+import { keptCache } from '$lib/utils/kept-cache';
+import { invalidations } from '$lib/stores/invalidation.svelte';
 
 /**
  * The collection builder (Flex Objects 2.0, super admins only): reads, previews,
@@ -205,7 +207,15 @@ export async function getCollectionsOverview(includeAvailable = true): Promise<C
 	return { entries, features };
 }
 
-let statusCache: { at: number; promise: Promise<CollectionsOverview | null> } | null = null;
+/** The overview kept briefly, per account and server; a failed load is not kept. */
+const statusCache = keptCache<CollectionsOverview>();
+for (const pattern of ['flex-objects:*:builder', 'flex-objects:*:create', 'plugins:*', 'config:*']) {
+	invalidations.subscribe(pattern, () => statusCache.clear());
+}
+
+function keptOverview(maxAgeMs = 30_000): Promise<CollectionsOverview | null> {
+	return statusCache.get(api.cacheScope(), () => getCollectionsOverview(true), maxAgeMs).catch(() => null);
+}
 
 /**
  * A directory's builder status for the list toolbar, from a briefly kept copy
@@ -213,10 +223,7 @@ let statusCache: { at: number; promise: Promise<CollectionsOverview | null> } | 
  * user, or the answer isn't one.
  */
 export async function getBuilderStatus(type: string, maxAgeMs = 30_000): Promise<BuilderStatus | null> {
-	if (!statusCache || Date.now() - statusCache.at > maxAgeMs) {
-		statusCache = { at: Date.now(), promise: getCollectionsOverview(true).catch(() => null) };
-	}
-	const overview = await statusCache.promise;
+	const overview = await keptOverview(maxAgeMs);
 	if (!overview || !overview.features.includes('builder')) return null;
 	const entry = overview.entries.find((e) => e.type === type);
 	return entry?.builder ?? null;
@@ -224,12 +231,11 @@ export async function getBuilderStatus(type: string, maxAgeMs = 30_000): Promise
 
 /** A collection's title from the same kept overview, for pages that have no model to read it from. */
 export async function getCollectionTitle(type: string): Promise<string | null> {
-	if (!statusCache) statusCache = { at: Date.now(), promise: getCollectionsOverview(true).catch(() => null) };
-	const overview = await statusCache.promise;
+	const overview = await keptOverview();
 	return overview?.entries.find((e) => e.type === type)?.title ?? null;
 }
 
 /** Forget the kept overview, after the builder changed a collection. */
 export function forgetBuilderStatus(): void {
-	statusCache = null;
+	statusCache.clear();
 }

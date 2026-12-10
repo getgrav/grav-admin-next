@@ -10,8 +10,9 @@ import { ApiRequestError, api } from '$lib/api/client';
 import { getTrashEntry, restoreTrash } from '$lib/api/endpoints/flexTrash';
 import { getObjects, type FlexDirectoryInfo } from '$lib/api/endpoints/flexObjects';
 import { i18n } from '$lib/stores/i18n.svelte';
+import { invalidations } from '$lib/stores/invalidation.svelte';
 import { labelsFromRows, objectHref } from '$lib/utils/flex-relations';
-import { TRASH_CODES, groupByType, readTrashRefusal, type TrashRef, type TrashRestoreResult } from '$lib/utils/flex-trash';
+import { TRASH_CODES, groupByType, mergeRestoreResults, readTrashRefusal, type TrashRef, type TrashRestoreResult } from '$lib/utils/flex-trash';
 
 export interface TrashOutcomeRow {
 	label: string;
@@ -53,15 +54,31 @@ export const flexTrashDialog = {
 
 let titles = $state<Record<string, string>>({});
 let titlesLoad: Promise<void> | null = null;
+/** Whose titles were loaded (account and server); another one loads them again. */
+let titlesScope = '';
 
-/** Load the collection titles once, for "3 items in Reviews". Failure keeps the type names. */
+// A collection added or renamed in the Builder, or plugins changed: load the titles again on next use.
+for (const pattern of ['flex-objects:*:builder', 'flex-objects:*:create', 'plugins:*']) {
+	invalidations.subscribe(pattern, () => {
+		titlesLoad = null;
+		api.clearShortCache('/flex-objects|');
+	});
+}
+
+/** Load the collection titles, for "3 items in Reviews". Failure keeps the type names. */
 export function loadTrashTitles(): Promise<void> {
+	const scope = api.cacheScope();
+	if (scope !== titlesScope) {
+		titlesScope = scope;
+		titlesLoad = null;
+		titles = {};
+	}
 	titlesLoad ??= api
 		.getCached<FlexDirectoryInfo[]>('/flex-objects')
 		.then((list) => {
 			const next: Record<string, string> = {};
 			for (const dir of Array.isArray(list) ? list : []) if (dir?.type) next[dir.type] = dir.title || dir.type;
-			titles = { ...next, ...titles };
+			titles = { ...titles, ...next };
 		})
 		.catch(() => {
 			titlesLoad = null;
@@ -297,9 +314,12 @@ export async function restoreWithFeedback(opts: {
 	labels?: Map<string, string>;
 	/** Called once the restore went through, also when it happens later from a refusal's "Restore the whole batch" or "Retry". */
 	onRestored?: (result: TrashRestoreResult) => void;
+	/** Told when a restore starts and ends, including a later "Restore the whole batch" or "Retry", so the caller can hold other actions meanwhile. */
+	onBusy?: (busy: boolean) => void;
 }): Promise<TrashRestoreResult | null> {
 	const scope = opts.scope ?? 'batch';
 	const labels = opts.labels ?? new Map<string, string>();
+	opts.onBusy?.(true);
 	try {
 		const result = await restoreTrash(opts.type, opts.id, scope);
 		if (restoreOutcome(result, labels)) {
@@ -329,6 +349,8 @@ export async function restoreWithFeedback(opts: {
 			retry: () => void restoreWithFeedback(opts),
 		});
 		return null;
+	} finally {
+		opts.onBusy?.(false);
 	}
 }
 
@@ -352,17 +374,24 @@ export function openTrashHref(href: string): void {
 /**
  * The toast after a delete that went to the trash, with "Undo" restoring
  * those batches. `entries` are the trash entries the delete answered with.
+ * Without `canRestore` (no `create` permission) the toast has no Undo.
  */
-export function announceTrashed(opts: { type: string; entries: string[]; message: string; label: string }): void {
-	if (opts.entries.length === 0) {
+export function announceTrashed(opts: { type: string; entries: string[]; message: string; label: string; canRestore?: boolean }): void {
+	if (opts.entries.length === 0 || opts.canRestore === false) {
 		toast.success(opts.message);
 		return;
 	}
+	// One Undo per toast: a second click while the first restore runs would only be refused.
+	let started = false;
 	toast.success(opts.message, {
 		duration: 10000,
 		action: {
 			label: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.UNDO'),
-			onClick: () => void undo(opts),
+			onClick: () => {
+				if (started) return;
+				started = true;
+				void undo(opts);
+			},
 		},
 	});
 }
@@ -382,17 +411,34 @@ async function undo(opts: { type: string; entries: string[]; label: string }): P
 		return;
 	}
 	// A bulk delete: one batch per deleted item. Restore them one by one and report once.
-	let restored = 0;
+	const results: TrashRestoreResult[] = [];
 	for (const id of opts.entries) {
 		try {
-			const result = await restoreTrash(opts.type, id, 'batch');
-			restored += result.restored.length;
+			results.push(await restoreTrash(opts.type, id, 'batch'));
 		} catch (err) {
 			// A batch someone else restored or purged meanwhile is fine to skip.
 			if (err instanceof ApiRequestError && err.status === 404) continue;
+			// Say what already came back before why the rest didn't.
+			const done = mergeRestoreResults(results).restored.length;
+			if (done > 0) toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORED_COUNT', { count: done }));
 			explainTrashError(err, { action: 'restore' });
 			return;
 		}
 	}
-	toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORED_COUNT', { count: restored }));
+	if (results.length === 0) {
+		// Every batch was restored or purged elsewhere.
+		toast.warning(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.GONE'));
+		return;
+	}
+	const result = mergeRestoreResults(results);
+	const labels = new Map<string, string>();
+	if (restoreOutcome(result, labels)) {
+		await fillLabels([result.restored, result.relinked, result.skipped, result.dangling].flatMap((refs) => refs.slice(0, 25)), labels);
+		const outcome = restoreOutcome(result, labels);
+		if (outcome) {
+			flexTrashDialog.show(outcome);
+			return;
+		}
+	}
+	toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.RESTORED_COUNT', { count: result.restored.length }));
 }
