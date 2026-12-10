@@ -7,9 +7,11 @@
  * `YmdHis-` prefix in front of a name that is already taken. The form has to
  * store, preview and delete the file under the name the server used.
  *
- * `names` is the draft's file list after the upload; `taken` holds the names
- * earlier uploads of this draft already settled on, so the new name is the one
- * file in the list nobody claimed yet.
+ * The server names the files of the request in `meta.uploaded`, which is what
+ * {@link draftUploadName} uses. Without it (an older server) the name is worked
+ * out from the list: `names` is the draft's file list after the upload and
+ * `taken` holds the names earlier uploads of this draft already settled on, so
+ * the new name is the one file in the list nobody claimed yet.
  */
 export function assignedDraftName(original: string, names: string[], taken: ReadonlySet<string>): string {
 	const fresh = names.filter((name) => !taken.has(name));
@@ -39,4 +41,21 @@ export function draftResponseNames(body: unknown): string[] {
 	return data
 		.map((item) => (item as { filename?: unknown } | null)?.filename)
 		.filter((name): name is string => typeof name === 'string' && name !== '');
+}
+
+/** The names the server stored this request's files under (`meta.uploaded`), if the response has them. */
+export function draftUploadedNames(body: unknown): string[] {
+	const uploaded = (body as { meta?: { uploaded?: unknown } | null } | null | undefined)?.meta?.uploaded;
+	if (!Array.isArray(uploaded)) return [];
+	return uploaded.filter((name): name is string => typeof name === 'string' && name !== '');
+}
+
+/**
+ * The name a draft upload was stored under, from its response body: the server's
+ * `meta.uploaded` when it sends one, else a guess from the draft's file list.
+ */
+export function draftUploadName(original: string, body: unknown, taken: ReadonlySet<string>): string {
+	const uploaded = draftUploadedNames(body);
+	if (uploaded.length > 0) return uploaded.find((name) => !taken.has(name)) ?? uploaded[0];
+	return assignedDraftName(original, draftResponseNames(body), taken);
 }

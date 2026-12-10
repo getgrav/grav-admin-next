@@ -18,7 +18,7 @@
 	import { uploadErrorMessage } from '$lib/utils/upload-error';
 	import { canWrite } from '$lib/utils/permissions';
 import { formReadonly } from '../readonly';
-	import { assignedDraftName, draftResponseNames } from '$lib/utils/draft-upload';
+	import { draftUploadName } from '$lib/utils/draft-upload';
 	import { Upload, X } from 'lucide-svelte';
 	import FieldHelp from '../FieldHelp.svelte';
 
@@ -281,7 +281,7 @@ import { formReadonly } from '../readonly';
 			const draft = !useBlueprintUpload ? mediaSource?.draft : undefined;
 			let name = file.name;
 			if (draft) {
-				name = assignedDraftName(file.name, draftResponseNames(response?.body), draft.taken);
+				name = draftUploadName(file.name, response?.body, draft.taken);
 				draft.taken.add(name);
 			}
 

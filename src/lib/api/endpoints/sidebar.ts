@@ -21,6 +21,11 @@ export interface SidebarItem {
 	badge?: string | number | null;
 	/** API path returning `{ count: N }` for a dynamically-refreshed badge. */
 	badgeEndpoint?: string;
+	/**
+	 * Active only on exactly `route`, not on the routes below it. For an item
+	 * whose route is the parent of other items' routes.
+	 */
+	exact?: boolean;
 	/** Shortcuts the user can star to show under this item. */
 	children?: SidebarChild[];
 	/**
