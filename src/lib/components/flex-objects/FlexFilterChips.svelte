@@ -10,14 +10,16 @@
 		filters: FlexFilters;
 		onchange: (filters: FlexFilters) => void;
 		onedit: (name: string) => void;
+		/** Labels of relation filter values, by field and key. */
+		labels?: Record<string, Record<string, string>>;
 	}
 
-	let { fields, filters, onchange, onedit }: Props = $props();
+	let { fields, filters, onchange, onedit, labels = {} }: Props = $props();
 
 	const chips = $derived(
 		Object.entries(activeFilters(filters)).map(([name, filter]) => {
 			const field = fields.find((f) => f.name === name);
-			return { name, label: field?.label ?? name, text: filterSummary(filter, field?.options, i18n.t) };
+			return { name, label: field?.label ?? name, text: filterSummary(filter, field?.options ?? labels[name], i18n.t) };
 		}),
 	);
 

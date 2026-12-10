@@ -29,6 +29,8 @@
 	import FlexBulkSetMenu from '$lib/components/flex-objects/FlexBulkSetMenu.svelte';
 	import FlexDoctorNotice from '$lib/components/flex-objects/FlexDoctorNotice.svelte';
 	import { cellValue, type FlexColumn } from '$lib/utils/flex-cell';
+	import { labelsFromRows, normalizeRelations } from '$lib/utils/flex-relations';
+	import { blockedBatchGroups, confirmFlexDelete, explainDeleteError, showBlockedBatch } from '$lib/stores/flexDelete.svelte';
 	import {
 		activeFilters,
 		exportParams,
@@ -140,6 +142,40 @@
 	const legacyExport = $derived(!Array.isArray(directory?.export?.formats));
 
 	const detail = $derived(directory?.list?.detail?.enabled ? directory.list.detail : null);
+
+	// ── Relations (Flex Objects 2.0): null from a server without them ─────
+	const relations = $derived(normalizeRelations(directory?.relations));
+
+	/** Labels of relation filter values by field and key, for the chips. */
+	let relationLabels = $state<Record<string, Record<string, string>>>({});
+	function learnRelationLabels(field: string, labels: Record<string, string>) {
+		relationLabels = { ...relationLabels, [field]: { ...(relationLabels[field] ?? {}), ...labels } };
+	}
+
+	// A relation filter read from the address shows keys until their labels are looked up.
+	const askedLabels = new Set<string>();
+	$effect(() => {
+		for (const [name, filter] of Object.entries(filters)) {
+			if (filter.kind !== 'relation') continue;
+			const field = fieldsByName.get(name);
+			const to = field?.relation?.to ?? relations?.forward.find((r) => r.name === name)?.to;
+			if (!to || field?.options) continue;
+			const known = relationLabels[name] ?? {};
+			const pending = filter.values.filter((k) => !known[k] && !askedLabels.has(`${name}:${k}`));
+			if (pending.length === 0) continue;
+			for (const k of pending) askedLabels.add(`${name}:${k}`);
+			getObjects(to, { keys: pending, perPage: pending.length })
+				.then((page) => {
+					const found = labelsFromRows(page.objects, pending);
+					const named: Record<string, string> = {};
+					for (const [k, v] of Object.entries(found)) if (v.label) named[k] = v.label;
+					learnRelationLabels(name, named);
+				})
+				.catch(() => {
+					/* the chip keeps the key */
+				});
+		}
+	});
 
 	// ── Columns ──────────────────────────────────────────────────────────
 	const fieldsByName = $derived(new Map((fields ?? []).map((f) => [f.name, f])));
@@ -419,6 +455,31 @@
 	}
 
 	// ── Delete ───────────────────────────────────────────────────────────
+	function rowLabel(key: string): string {
+		const row = data?.objects.find((o) => o.key === key);
+		return (typeof row?.__label === 'string' && row.__label) || key;
+	}
+
+	/**
+	 * Delete one row. With relations the server is asked first what the delete
+	 * changes, and a refused delete opens the "Can't delete" dialog.
+	 */
+	async function deleteRow(obj: FlexObject) {
+		const label = rowLabel(obj.key);
+		const ok = await confirmFlexDelete({ type, key: obj.key, label, checkReferences: relations !== null });
+		if (!ok) return;
+		try {
+			await deleteObject(type, obj.key);
+			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
+			selected = selected.filter((k) => k !== obj.key);
+			await loadObjects();
+		} catch (err) {
+			if (!explainDeleteError(err, label)) {
+				toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+			}
+		}
+	}
+
 	function confirmDelete(obj: FlexObject | null) {
 		deleteTarget = obj;
 		deleteOpen = true;
@@ -434,7 +495,9 @@
 			} else {
 				const keys = [...selected];
 				const result = await batchObjects(type, 'delete', keys);
-				reportBatch(result, 'ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETED');
+				// Keys a relation blocked get a "Show why" that lists what points at them.
+				const blocked = blockedBatchGroups(result.results, rowLabel);
+				reportBatch(result, 'ADMIN_NEXT.FLEX_OBJECTS.BULK.DELETED', blocked.length > 0 ? () => showBlockedBatch(blocked) : undefined);
 				const failed = new Set(result.results.filter((r) => !r.ok).map((r) => r.key));
 				selected = keys.filter((k) => failed.has(k));
 			}
@@ -449,7 +512,11 @@
 	}
 
 	/** Toast a batch result: all done, or how many failed and the first reason. */
-	function reportBatch(result: { ok: number; failed: number; results: { ok: boolean; error?: string }[] }, successKey: string) {
+	function reportBatch(
+		result: { ok: number; failed: number; results: { ok: boolean; error?: string }[] },
+		successKey: string,
+		showWhy?: () => void,
+	) {
 		if (result.failed === 0) {
 			toast.success(i18n.t(successKey, { count: result.ok }));
 			return;
@@ -457,6 +524,9 @@
 		const reason = result.results.find((r) => !r.ok && r.error)?.error ?? '';
 		toast.warning(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.PARTIAL', { ok: result.ok, failed: result.failed }), {
 			description: reason,
+			...(showWhy
+				? { action: { label: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.SHOW_WHY'), onClick: showWhy }, duration: 15000 }
+				: {}),
 		});
 	}
 
@@ -728,7 +798,15 @@
 					{/if}
 				</div>
 				{#if filterFields.length > 0}
-					<FlexFilterBar bind:this={filterBar} fields={filterFields} {filters} onchange={setFilters} />
+					<FlexFilterBar
+						bind:this={filterBar}
+						fields={filterFields}
+						{filters}
+						{relations}
+						labels={relationLabels}
+						onlabels={learnRelationLabels}
+						onchange={setFilters}
+					/>
 				{/if}
 				{#if allColumns.length > 1}
 					<FlexColumnChooser
@@ -784,7 +862,7 @@
 			{/if}
 			</div>
 
-			<FlexFilterChips fields={filterFields} {filters} onchange={setFilters} onedit={(name) => filterBar?.openField(name)} />
+			<FlexFilterChips fields={filterFields} {filters} labels={relationLabels} onchange={setFilters} onedit={(name) => filterBar?.openField(name)} />
 
 			{#if data.total === 0}
 				<!-- Search or filters match nothing -->
@@ -916,7 +994,7 @@
 													class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
 													title={i18n.t('ADMIN_NEXT.DELETE')}
 													aria-label={i18n.t('ADMIN_NEXT.DELETE')}
-													onclick={() => confirmDelete(obj)}
+													onclick={() => deleteRow(obj)}
 												>
 													<Trash2 size={14} />
 												</button>

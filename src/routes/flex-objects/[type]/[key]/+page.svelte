@@ -7,6 +7,7 @@
 	import {
 		getObject,
 		getDirectories,
+		getDirectoryMetadata,
 		updateObject,
 		deleteObject,
 		getFlexBlueprint,
@@ -17,12 +18,15 @@
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
 	import { renderFlexTitle } from '$lib/utils/flex-title';
-	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import UnsavedChangesModal from '$lib/components/ui/UnsavedChangesModal.svelte';
 	import UnsavedIndicator from '$lib/components/ui/UnsavedIndicator.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import ObjectInfoButton from '$lib/components/flex-objects/ObjectInfoButton.svelte';
+	import FlexRelatedPanels from '$lib/components/flex-objects/FlexRelatedPanels.svelte';
+	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
+	import { confirmFlexDelete, explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { normalizeRelated, normalizeRelations, withoutServerKeys } from '$lib/utils/flex-relations';
 	import { toast } from 'svelte-sonner';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
 	import { createAutoSaveManager } from '$lib/utils/auto-save.svelte';
@@ -59,6 +63,8 @@
 	} satisfies PageMediaContext);
 
 	let directory = $state<FlexDirectoryInfo | null>(null);
+	/** The directory metadata (fields, permissions, relations); null from a server that doesn't answer it. */
+	let metadata = $state<FlexDirectoryInfo | null>(null);
 	let object = $state<FlexObject | null>(null);
 	let blueprint = $state<BlueprintSchema | null>(null);
 	let etag = $state('');
@@ -66,7 +72,15 @@
 	let saving = $state(false);
 	let deleting = $state(false);
 	let error = $state('');
-	let confirmDeleteOpen = $state(false);
+
+	// Relations (Flex Objects 2.0): absent on older servers, so nothing below shows there.
+	const relations = $derived(normalizeRelations(metadata?.relations));
+	const related = $derived(normalizeRelated(object?.__related));
+	setFlexRelationContext(() => ({
+		relations,
+		fields: Array.isArray(metadata?.fields) ? metadata.fields : null,
+		related,
+	}));
 
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
@@ -92,15 +106,15 @@
 	// Edit title from the directory's edit.title.template config.
 	const editTitle = $derived.by(() => {
 		const template = directory?.edit?.title?.template;
-		if (!template || !object) return directory?.title ?? type;
+		if (!template || !object) return (typeof object?.__label === 'string' && object.__label) || (directory?.title ?? type);
 		return renderFlexTitle(template, object);
 	});
 
 	function populateForm(obj: FlexObject) {
-		// Strip the identifier and the read-only __meta block — neither is part
-		// of the editable/saved object data (__meta only feeds the info panel).
-		const { key: _key, __meta: _meta, ...rest } = obj;
-		configData = structuredClone(rest) as Record<string, unknown>;
+		// Strip the identifier and the read-only blocks the API adds (__meta for
+		// the info panel, __label and __related for relations): none of them is
+		// object data, so they never go back on save or count as a change.
+		configData = structuredClone(withoutServerKeys(obj));
 		originalJson = stableJson(objectData(configData));
 		if (prefs.flexAfterSave) {
 			configData._post_entries_save = prefs.flexAfterSave;
@@ -116,16 +130,18 @@
 		if (!quiet) loading = true;
 		error = '';
 		try {
-			const [objectResult, blueprintResult, dirs] = await Promise.all([
+			const [objectResult, blueprintResult, dirs, meta] = await Promise.all([
 				getObject(type, key),
 				getFlexBlueprint(type).catch(() => null),
 				getDirectories().catch(() => [] as FlexDirectoryInfo[]),
+				getDirectoryMetadata(type).catch(() => null),
 			]);
 
 			object = objectResult.object;
 			etag = objectResult.etag;
 			blueprint = blueprintResult;
 			directory = dirs.find((d) => d.type === type) ?? null;
+			metadata = meta;
 			populateForm(objectResult.object);
 
 			// Prime the shared media list so file pickers / file fields can
@@ -219,15 +235,18 @@
 		}
 	}
 
-	async function confirmDelete() {
-		confirmDeleteOpen = false;
+	async function requestDelete() {
+		// With relations the confirmation says what else the delete changes,
+		// and a blocked delete explains itself instead of asking.
+		const ok = await confirmFlexDelete({ type, key, label: editTitle, checkReferences: relations !== null });
+		if (!ok) return;
 		deleting = true;
 		try {
 			await deleteObject(type, key);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
 			goto(`${base}/flex-objects/${type}`);
-		} catch {
-			toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+		} catch (err) {
+			if (!explainDeleteError(err, editTitle)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
 			deleting = false;
 		}
@@ -343,7 +362,7 @@
 						<Button
 							variant="destructive"
 							size="sm"
-							onclick={() => (confirmDeleteOpen = true)}
+							onclick={requestDelete}
 							disabled={deleting || auth.demoMode}
 						>
 							{#if deleting}
@@ -400,19 +419,12 @@
 					}}
 					errors={validationErrors}
 				/>
+				{#if relations && relations.inverse.length > 0}
+					<FlexRelatedPanels inverse={relations.inverse} objectKey={key} />
+				{/if}
 			</div>
 		</div>
 	{/if}
 </div>
-
-<ConfirmModal
-	open={confirmDeleteOpen}
-	title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT')}
-	message={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM')}
-	confirmLabel={i18n.t('ADMIN_NEXT.DELETE')}
-	variant="destructive"
-	onconfirm={confirmDelete}
-	oncancel={() => (confirmDeleteOpen = false)}
-/>
 
 <UnsavedChangesModal {guard} />

@@ -19,6 +19,10 @@
 	import { toast } from 'svelte-sonner';
 	import { Save, Loader2, Trash2, Users } from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
+	import FlexRelatedPanels from '$lib/components/flex-objects/FlexRelatedPanels.svelte';
+	import { getDirectoryMetadata } from '$lib/api/endpoints/flexObjects';
+	import { explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { normalizeRelations, type FlexInverseRelation } from '$lib/utils/flex-relations';
 
 	const canEdit = $derived(auth.isSuperAdmin || canWrite('users'));
 	const SUPPRESSED_TYPES = new Set(['permissions']);
@@ -33,6 +37,12 @@
 	let deleting = $state(false);
 	let confirmDeleteOpen = $state(false);
 	let accessDenied = $state(false);
+	/**
+	 * The group's members panel: the accounts whose groups hold this one, when
+	 * the server offers the `members` relation (Flex Objects 2.0). Without it,
+	 * or without permission to list accounts, nothing shows.
+	 */
+	let membersPanel = $state<FlexInverseRelation[]>([]);
 
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
@@ -80,6 +90,13 @@
 			etag = groupResult.etag;
 			blueprint = blueprintResult;
 			populateForm(groupResult.group);
+			void getDirectoryMetadata('user-groups')
+				.then((meta) => {
+					membersPanel = (normalizeRelations(meta.relations)?.inverse ?? []).filter((r) => r.from === 'user-accounts');
+				})
+				.catch(() => {
+					membersPanel = [];
+				});
 		} catch (err: unknown) {
 			const status = err && typeof err === 'object' && 'status' in err ? (err as { status: number }).status : 0;
 			if (status === 403) {
@@ -152,8 +169,8 @@
 			await deleteGroup(name);
 			toast.success(i18n.t('ADMIN_NEXT.GROUPS.GROUP_DELETED', { name }));
 			goto(`${base}/users/groups`);
-		} catch {
-			toast.error(i18n.t('ADMIN_NEXT.GROUPS.GROUP_DELETE_FAILED', { name }));
+		} catch (err) {
+			if (!explainDeleteError(err, name)) toast.error(i18n.t('ADMIN_NEXT.GROUPS.GROUP_DELETE_FAILED', { name }));
 		} finally {
 			deleting = false;
 		}
@@ -234,6 +251,9 @@
 						<h2 class="mb-3 text-sm font-semibold text-foreground">{i18n.t('ADMIN_NEXT.USERS.PERMISSIONS')}</h2>
 						<PermissionsField value={access} onchange={(v) => access = v} />
 					</div>
+					{#if membersPanel.length > 0}
+						<FlexRelatedPanels inverse={membersPanel} objectKey={name} />
+					{/if}
 				</div>
 			</div>
 		{/if}

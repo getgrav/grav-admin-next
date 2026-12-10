@@ -4,8 +4,10 @@
 	import { ChevronLeft, Check, SlidersHorizontal, X, Search } from 'lucide-svelte';
 	import SegmentedToggle from '$lib/components/ui/SegmentedToggle.svelte';
 	import FlexPopover from './FlexPopover.svelte';
+	import RelationPicker from './RelationPicker.svelte';
 	import type { FlexFieldInfo } from '$lib/api/endpoints/flexObjects';
 	import { activeFilters, filterSummary, isActiveFilter, type FlexFilter, type FlexFilters } from '$lib/utils/flex-list';
+	import type { FlexRelationsInfo } from '$lib/utils/flex-relations';
 
 	/**
 	 * The list's Filter button and the chips for the filters in use. Which
@@ -17,9 +19,15 @@
 		fields: FlexFieldInfo[];
 		filters: FlexFilters;
 		onchange: (filters: FlexFilters) => void;
+		/** The directory's relations, for the target and permissions of relation filters. */
+		relations?: FlexRelationsInfo | null;
+		/** Known labels of relation filter values, by field and key. */
+		labels?: Record<string, Record<string, string>>;
+		/** Told the labels a relation picker learns, by field. */
+		onlabels?: (field: string, labels: Record<string, string>) => void;
 	}
 
-	let { fields, filters, onchange }: Props = $props();
+	let { fields, filters, onchange, relations = null, labels = {}, onlabels }: Props = $props();
 
 	let open = $state(false);
 	/** The field whose editor is showing, or null for the field list. */
@@ -84,7 +92,17 @@
 
 	function selectValues(name: string): string[] {
 		const f = filters[name];
-		return f?.kind === 'select' ? f.values : [];
+		return f?.kind === 'select' || f?.kind === 'relation' ? f.values : [];
+	}
+
+	/** Option labels for a field's chip: its fixed options, or the relation labels learnt so far. */
+	function optionLabels(field: FlexFieldInfo): Record<string, string> | undefined {
+		return field.options ?? labels[field.name];
+	}
+
+	function relationTarget(field: FlexFieldInfo) {
+		const fwd = relations?.forward.find((r) => r.name === field.name);
+		return { to: field.relation?.to ?? fwd?.to ?? '', title: fwd?.to_title, can: fwd ? fwd.can.list : undefined };
 	}
 
 	function rangeValue(name: string, end: 'from' | 'to'): string {
@@ -100,7 +118,7 @@
 	function toggleOption(field: FlexFieldInfo, value: string) {
 		const current = selectValues(field.name);
 		const values = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
-		setFilter(field.name, { kind: 'select', values });
+		setFilter(field.name, { kind: field.filter === 'relation' ? 'relation' : 'select', values });
 	}
 
 	function setRange(field: FlexFieldInfo, end: 'from' | 'to', value: string) {
@@ -117,7 +135,7 @@
 	}
 
 	function summary(field: FlexFieldInfo, filter: FlexFilter): string {
-		return filterSummary(filter, field.options, i18n.t);
+		return filterSummary(filter, optionLabels(field), i18n.t);
 	}
 
 	const inputClass =
@@ -176,7 +194,23 @@
 					value={boolValue(field.name)}
 					onchange={(v) => setFilter(field.name, v === 'any' ? null : { kind: 'boolean', value: v === 'yes' })}
 				/>
-			{:else if field.filter === 'select'}
+			{:else if field.filter === 'relation' && !field.options}
+				<!-- Relation: search the target directory and match any of the picked items. -->
+				{@const target = relationTarget(field)}
+				<RelationPicker
+					to={target.to}
+					toTitle={target.title}
+					multiple
+					compact
+					stayOpen
+					keys={selectValues(field.name)}
+					labels={Object.fromEntries(Object.entries(labels[field.name] ?? {}).map(([k, label]) => [k, { label }]))}
+					canSearch={target.can}
+					ariaLabel={field.label}
+					onlabels={(found) => onlabels?.(field.name, found)}
+					onchange={(values) => setFilter(field.name, { kind: 'relation', values })}
+				/>
+			{:else if field.filter === 'select' || field.filter === 'relation'}
 				{#if Object.keys(field.options ?? {}).length > 8}
 					<input type="text" class={inputClass} placeholder={i18n.t('ADMIN_NEXT.SEARCH')} bind:value={optionQuery} />
 				{/if}

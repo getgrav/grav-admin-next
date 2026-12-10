@@ -8,7 +8,8 @@
 		type FlexObjectsPage,
 	} from '$lib/api/endpoints/flexObjects';
 	import { i18n } from '$lib/stores/i18n.svelte';
-	import { dialogs } from '$lib/stores/dialogs.svelte';
+	import { confirmFlexDelete, explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { objectHref } from '$lib/utils/flex-relations';
 	import { Button } from '$lib/components/ui/button';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -29,10 +30,15 @@
 	interface Props {
 		detail: FlexDetailConfig;
 		localValue: string | number | boolean;
+		/** Draw the title bar (off when a relation panel draws its own). */
+		showHeader?: boolean;
+		/** Ask the server what a delete changes before confirming (Flex Objects 2.0 relations). */
+		checkReferences?: boolean;
+		/** Told the number of matching items after each load. */
+		ontotal?: (total: number) => void;
 	}
 
-
-	let { detail, localValue }: Props = $props();
+	let { detail, localValue, showHeader = true, checkReferences = false, ontotal }: Props = $props();
 
 	let data = $state<FlexObjectsPage | null>(null);
 	let loading = $state(true);
@@ -113,6 +119,7 @@
 				filters: { [foreignKey]: value },
 			});
 			if (currentPage !== data.page) currentPage = data.page;
+			ontotal?.(data.total);
 		} catch {
 			error = true;
 		} finally {
@@ -134,20 +141,25 @@
 		return i18n.has(key) ? i18n.t(key, params) : text;
 	}
 
+	/** Accounts and groups open on their own screens, everything else in the generic editor. */
+	function editHref(key: string): string {
+		return `${base}${objectHref(detail.relation.type, key)}`;
+	}
+
 	function editObject(key: string) {
-		goto(`${base}/flex-objects/${detail.relation.type}/${key}`);
+		goto(editHref(key));
 	}
 
 	async function confirmDeleteObject(object: FlexObject) {
-		const ok = await dialogs.confirm({
-			title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
+		const ok = await confirmFlexDelete({
+			type: detail.relation.type,
+			key: object.key,
+			label: typeof object.__label === 'string' ? object.__label : undefined,
+			checkReferences,
 			message: fallback(
 				'ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM',
 				'Are you sure you want to delete this object? This action cannot be undone.',
 			),
-			confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
-			cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
-			variant: 'destructive',
 		});
 		if (!ok) return;
 
@@ -164,8 +176,9 @@
 				sortField,
 				sortOrder,
 			);
-		} catch {
-			toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+		} catch (err) {
+			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
+			if (!explainDeleteError(err, label)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
 			deletingKey = null;
 		}
@@ -173,16 +186,18 @@
 </script>
 
 <div class="border-y border-border bg-muted/20">
-	<div class="flex items-center justify-between border-b border-border px-4 py-2">
-		<div class="min-w-0">
-			<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				{detail.title ?? detail.label ?? detail.relation.type}
+	{#if showHeader}
+		<div class="flex items-center justify-between border-b border-border px-4 py-2">
+			<div class="min-w-0">
+				<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					{detail.title ?? detail.label ?? detail.relation.type}
+				</div>
 			</div>
+			{#if loading}
+				<Loader2 size={14} class="animate-spin text-muted-foreground" />
+			{/if}
 		</div>
-		{#if loading}
-			<Loader2 size={14} class="animate-spin text-muted-foreground" />
-		{/if}
-	</div>
+	{/if}
 
 	{#if error}
 		<div class="px-4 py-4 text-sm text-destructive">
@@ -239,7 +254,7 @@
 												class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 												aria-label={i18n.t('ADMIN_NEXT.EDIT')}
 												title={i18n.t('ADMIN_NEXT.EDIT')}
-												href="{base}/flex-objects/{detail.relation.type}/{obj.key}"
+												href={editHref(obj.key)}
 												onclick={linkClick(() => editObject(obj.key))}
 											>
 												<Pencil size={14} />

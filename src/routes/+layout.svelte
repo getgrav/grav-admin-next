@@ -34,6 +34,7 @@
 	import { trackKeyboardNav } from '$lib/utils/keyboard-nav';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import GlobalDialogs from '$lib/components/ui/GlobalDialogs.svelte';
+	import FlexDeleteBlockedDialog from '$lib/components/flex-objects/FlexDeleteBlockedDialog.svelte';
 	import { idleImport } from '$lib/utils/idle-import';
 	// Plugin dialogs (window.__GRAV_DIALOGS): kept out of the first load.
 	const loadPluginModal = idleImport(() => import('$lib/components/ui/PluginModal.svelte'));
@@ -557,6 +558,7 @@
 />
 
 <GlobalDialogs />
+<FlexDeleteBlockedDialog />
 {#if modals.current}
 	{#await loadPluginModal() then { default: PluginModal }}<PluginModal />{/await}
 {/if}

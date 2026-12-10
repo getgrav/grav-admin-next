@@ -27,6 +27,8 @@
 	import { toast } from 'svelte-sonner';
 	import { Loader2, Save, Plus } from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
+	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
+	import { applyPrefill, findFormField, forwardRelationFor, normalizeRelations, parsePrefill } from '$lib/utils/flex-relations';
 
 	const type = $derived(page.params.type ?? '');
 
@@ -38,6 +40,11 @@
 
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
+
+	// Relation fields pick their target from the directory's metadata (Flex Objects 2.0).
+	const relations = $derived(normalizeRelations(directory?.relations));
+	const metaFields = $derived(Array.isArray(directory?.fields) ? directory.fields : null);
+	setFlexRelationContext(() => ({ relations, fields: metaFields, related: null }));
 
 	/**
 	 * Draft media (Flex Objects 2.0): when the directory keeps media per
@@ -86,11 +93,21 @@
 	// Read save-redirect from the custom field value
 	const afterSave = $derived((configData._post_entries_save as string) || 'edit');
 
-	/** Blueprint defaults, with the user's remembered After Save choice layered on. */
+	/**
+	 * Blueprint defaults, with the user's remembered After Save choice layered
+	 * on, and the values a `prefill[field]=…` link names (the Add button of a
+	 * related items panel starts a book with its author set). Only fields of
+	 * this form are filled; Create & Add Another fills them again.
+	 */
 	function seedForm(fields: BlueprintField[]): Record<string, unknown> {
 		const data = extractDefaults(fields);
 		if (prefs.flexAfterSave) data._post_entries_save = prefs.flexAfterSave;
-		return data;
+		return applyPrefill(data, parsePrefill(page.url.searchParams), (name) => {
+			const field = findFormField(fields, name);
+			if (!field) return null;
+			const relation = forwardRelationFor(name, relations, metaFields);
+			return { multiple: field.multiple === true || relation?.multiple === true };
+		});
 	}
 
 	// Title for the create screen, from the directory's edit.title.template.
