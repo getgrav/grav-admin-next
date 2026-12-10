@@ -3,8 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { auth } from '$lib/stores/auth.svelte';
-	import type { FlexDetailConfig } from '$lib/api/endpoints/flexObjects';
-	import { DEDICATED_TYPES, prefillHref, type FlexInverseRelation } from '$lib/utils/flex-relations';
+	import { getDirectoryMetadataCached, type FlexDetailConfig } from '$lib/api/endpoints/flexObjects';
+	import { DEDICATED_TYPES, inversePanelTitles, prefillHref, sharedInverseSources, type FlexInverseRelation } from '$lib/utils/flex-relations';
 	import { linkClick } from '$lib/utils/navLink';
 	import FlexDetailTable from './FlexDetailTable.svelte';
 	import { ChevronDown, Plus } from 'lucide-svelte';
@@ -28,12 +28,44 @@
 	let collapsed = $state<Record<string, boolean>>({});
 	let totals = $state<Record<string, number>>({});
 
+	/**
+	 * Field labels of source directories with several relations to this one,
+	 * as `{source}.{field}`, from their metadata (the blueprint labels). Until
+	 * they load, or when the server sends `field_label`, the titles use that
+	 * or the humanized field name.
+	 */
+	let fieldLabels = $state<Record<string, string>>({});
+
+	$effect(() => {
+		const shared = sharedInverseSources(inverse).filter((from) => inverse.some((r) => r.from === from && !r.field_label));
+		if (shared.length === 0) return;
+		let live = true;
+		void Promise.all(
+			shared.map(async (from) => {
+				const meta = await getDirectoryMetadataCached(from);
+				return (meta?.fields ?? []).map((f) => [`${from}.${f.name}`, f.label] as const);
+			}),
+		).then((lists) => {
+			if (!live) return;
+			const next: Record<string, string> = {};
+			for (const [id, label] of lists.flat()) if (label) next[id] = label;
+			fieldLabels = next;
+		});
+		return () => {
+			live = false;
+		};
+	});
+
+	const titles = $derived(
+		inversePanelTitles(inverse, (rel) => rel.field_label || fieldLabels[`${rel.from}.${rel.field}`] || '', i18n.t),
+	);
+
 	/** The server's panel config, or a plain one listing labels when it sends none. */
 	function panelFor(rel: FlexInverseRelation): FlexDetailConfig {
 		if (rel.panel) return rel.panel as unknown as FlexDetailConfig;
 		return {
 			enabled: true,
-			title: rel.from_title,
+			title: titles[rel.name] ?? rel.from_title,
 			limit: 10,
 			can_edit: true,
 			relation: { type: rel.from, local_key: 'key', foreign_key: rel.field },
@@ -58,7 +90,7 @@
 						onclick={() => (collapsed = { ...collapsed, [rel.name]: open })}
 					>
 						<ChevronDown size={15} class="shrink-0 text-muted-foreground transition-transform {open ? '' : '-rotate-90 rtl:rotate-90'}" />
-						<span class="truncate text-sm font-semibold text-foreground">{rel.from_title}</span>
+						<span class="truncate text-sm font-semibold text-foreground">{titles[rel.name] ?? rel.from_title}</span>
 						{#if totals[rel.name] !== undefined}
 							<span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[0.6875rem] font-medium text-muted-foreground">
 								{totals[rel.name]}
@@ -70,7 +102,7 @@
 							href={addHref}
 							onclick={linkClick(() => goto(addHref))}
 							class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-							title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.ADD_TO', { title: rel.from_title })}
+							title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.ADD_TO', { title: titles[rel.name] ?? rel.from_title })}
 						>
 							<Plus size={13} />
 							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.ADD')}

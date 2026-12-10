@@ -67,6 +67,8 @@ export interface FlexInverseRelation {
 	on_delete: string;
 	can: { list: boolean; create: boolean };
 	panel: FlexRelationPanel | null;
+	/** The relation field's label in the source directory, when the server sends it. */
+	field_label?: string;
 }
 
 export interface FlexRelationsInfo {
@@ -284,9 +286,44 @@ export function normalizeRelations(raw: unknown): FlexRelationsInfo | null {
 			on_delete: str(entry.on_delete) || 'restrict',
 			can: readCan(entry.can, ['list', 'create'] as const),
 			panel: readPanel(entry.panel),
+			...(str(entry.field_label) ? { field_label: str(entry.field_label) } : {}),
 		});
 	}
 	return { forward, inverse };
+}
+
+/**
+ * The title of each related panel, by inverse name. A source directory with
+ * one relation to this one is named plainly ("Books"); one with several gets
+ * the field's label as well ("Books (Author)", "Books (Translator)"), so the
+ * panels can be told apart. `fieldLabel` names the field (its blueprint
+ * label when known); `t` is `i18n.t`.
+ */
+export function inversePanelTitles(
+	inverse: FlexInverseRelation[],
+	fieldLabel: (rel: FlexInverseRelation) => string,
+	t: RelationTranslate,
+): Record<string, string> {
+	const perSource = new Map<string, number>();
+	for (const rel of inverse) perSource.set(rel.from, (perSource.get(rel.from) ?? 0) + 1);
+	const titles: Record<string, string> = {};
+	for (const rel of inverse) {
+		titles[rel.name] = (perSource.get(rel.from) ?? 0) > 1
+			? t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.PANEL_TITLE_FIELD', { title: rel.from_title, field: fieldLabel(rel) || humanizeField(rel.field) })
+			: rel.from_title;
+	}
+	return titles;
+}
+
+/** Source directories with more than one relation to this one: their panels need the field label in the title. */
+export function sharedInverseSources(inverse: FlexInverseRelation[]): string[] {
+	const seen = new Set<string>();
+	const shared = new Set<string>();
+	for (const rel of inverse) {
+		if (seen.has(rel.from)) shared.add(rel.from);
+		seen.add(rel.from);
+	}
+	return [...shared];
 }
 
 /** The relation behind a field of this directory, from `relations.forward` or the field's own `relation`. */
@@ -397,15 +434,27 @@ export type RelationTranslate = (key: string, params?: Record<string, string | n
 /**
  * What else a delete changes, one line per relation, for the confirmation:
  * "Also deletes 3 items in Reviews", "Clears Author on 2 items in Books".
- * Pass `i18n.t` as `t`.
+ * With `hasTrash`, a cascade into a collection that has a trash reads
+ * "Also moves 3 items in Reviews to the trash" (a delete outside a trash
+ * still sends cascaded items to their own collection's trash). Leave it out
+ * for a permanent delete, which skips every trash. Pass `i18n.t` as `t`.
  */
-export function referencesLines(refs: FlexReferences | null, t: RelationTranslate): string[] {
+export function referencesLines(
+	refs: FlexReferences | null,
+	t: RelationTranslate,
+	hasTrash?: (type: string) => boolean | null,
+): string[] {
 	if (!refs) return [];
 	const lines: string[] = [];
 	for (const rel of refs.relations) {
 		if (rel.count <= 0) continue;
 		if (rel.on_delete === 'cascade') {
-			lines.push(t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.ALSO_DELETES', { count: rel.count, title: rel.title }));
+			const params = { count: rel.count, title: rel.title };
+			lines.push(
+				hasTrash?.(rel.type) === true
+					? t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.ALSO_TRASHES', params)
+					: t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.ALSO_DELETES', params),
+			);
 		} else if (rel.on_delete === 'nullify') {
 			lines.push(
 				t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.CLEARS', {

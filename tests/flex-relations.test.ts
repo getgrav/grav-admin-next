@@ -6,6 +6,7 @@ import {
 	blockersFromReferences,
 	forwardRelationFor,
 	humanizeField,
+	inversePanelTitles,
 	isFixedOptions,
 	labelsFromRows,
 	moveKey,
@@ -19,6 +20,7 @@ import {
 	readRestricted,
 	readTooLarge,
 	referencesLines,
+	sharedInverseSources,
 	relationKeys,
 	relationValue,
 	stubLabels,
@@ -246,6 +248,46 @@ test('references: a blocked answer lists its restrict relations', () => {
 	// A field label from the server wins over the humanised name.
 	const labelled = normalizeReferences({ relations: [{ type: 'b', field: 'x_y', title: 'B', on_delete: 'nullify', count: 1, field_label: 'Writer' }] });
 	assert.deepEqual(referencesLines(labelled, t), ['CLEARS {"count":1,"title":"B","field":"Writer"}']);
+});
+
+test('referencesLines: with hasTrash, a cascade into a collection with a trash moves there', () => {
+	const refs = normalizeReferences({ relations: [
+		{ type: 'reviews', field: 'book', title: 'Reviews', on_delete: 'cascade', count: 1 },
+		{ type: 'notes', field: 'book', title: 'Notes', on_delete: 'cascade', count: 2 },
+		{ type: 'odd', field: 'book', title: 'Odd', on_delete: 'cascade', count: 3 },
+		{ type: 'quotes', field: 'book', title: 'Quotes', on_delete: 'nullify', count: 1, field_label: 'Book' },
+	] });
+	const hasTrash = (type: string) => (type === 'reviews' ? true : type === 'notes' ? false : null);
+	assert.deepEqual(referencesLines(refs, t, hasTrash), [
+		'ALSO_TRASHES {"count":1,"title":"Reviews"}',
+		'ALSO_DELETES {"count":2,"title":"Notes"}',
+		// Not known: says deleted, the safer reading for a delete that skips the trash.
+		'ALSO_DELETES {"count":3,"title":"Odd"}',
+		'CLEARS {"count":1,"title":"Quotes","field":"Book"}',
+	]);
+	// Without hasTrash (a permanent delete) every cascade is a delete.
+	assert.deepEqual(referencesLines(refs, t).slice(0, 1), ['ALSO_DELETES {"count":1,"title":"Reviews"}']);
+});
+
+test('inversePanelTitles: the field label only when one source has several relations here', () => {
+	const rels = normalizeRelations({ inverse: [
+		{ name: 'books', from: 'books', from_title: 'Books', field: 'author' },
+		{ name: 'books_translator', from: 'books', from_title: 'Books', field: 'translator' },
+		{ name: 'reviews', from: 'reviews', from_title: 'Reviews', field: 'reviewer' },
+		{ name: 'quotes', from: 'quotes', from_title: 'Quotes', field: 'said_by', field_label: 'Said by' },
+	] })!;
+	assert.equal(rels.inverse[3].field_label, 'Said by');
+	assert.equal(rels.inverse[0].field_label, undefined);
+	assert.deepEqual(sharedInverseSources(rels.inverse), ['books']);
+	const labels: Record<string, string> = { 'books.translator': 'Translated by' };
+	assert.deepEqual(inversePanelTitles(rels.inverse, (r) => r.field_label || labels[`${r.from}.${r.field}`] || '', t), {
+		// No label known: the humanized field name.
+		books: 'PANEL_TITLE_FIELD {"title":"Books","field":"Author"}',
+		books_translator: 'PANEL_TITLE_FIELD {"title":"Books","field":"Translated by"}',
+		reviews: 'Reviews',
+		quotes: 'Quotes',
+	});
+	assert.deepEqual(inversePanelTitles([], () => '', t), {});
 });
 
 test('humanizeField and objectHref', () => {

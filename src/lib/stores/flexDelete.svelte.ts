@@ -112,6 +112,7 @@ export async function confirmFlexDelete(opts: {
 			// The check is a courtesy: the delete itself is checked by the server again.
 		}
 	}
+	// For a permanent delete, which skips every trash.
 	const plainLines = referencesLines(refs, i18n.t);
 
 	let trash = opts.trash;
@@ -124,10 +125,11 @@ export async function confirmFlexDelete(opts: {
 	}
 
 	if (!trash?.enabled) {
+		// Cascaded items still go to their own collection's trash when it has one.
 		const ok = await dialogs.confirm({
 			title: opts.title ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
 			message: opts.message ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM'),
-			items: plainLines,
+			items: referencesLines(refs, i18n.t, await cascadeTrash(refs)),
 			confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
 			cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
 			variant: 'destructive',
