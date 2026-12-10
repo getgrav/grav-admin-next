@@ -4,6 +4,7 @@
 	import { flexTrashDialog, openTrashHref } from '$lib/stores/flexTrash.svelte';
 	import { linkClick } from '$lib/utils/navLink';
 	import { portal } from '$lib/utils/portal';
+	import { isTopModal, trapTab } from '$lib/utils/modal-stack';
 	import { Button } from '$lib/components/ui/button';
 	import { AlertTriangle, CircleCheck, Info, Link2Off } from 'lucide-svelte';
 
@@ -38,10 +39,21 @@
 		action?.run();
 	}
 
+	function onkeydown(e: KeyboardEvent) {
+		if (!dialogEl || !isTopModal(dialogEl)) return;
+		if (e.key === 'Escape') {
+			// Handled here: a trash sheet underneath must not close too.
+			e.preventDefault();
+			close();
+			return;
+		}
+		trapTab(e, dialogEl);
+	}
+
 	const toneDot = { success: 'bg-success', info: 'bg-muted-foreground/50', warning: 'bg-warning' } as const;
 </script>
 
-<svelte:window onkeydown={dialog ? (e) => { if (e.key === 'Escape') close(); } : undefined} />
+<svelte:window onkeydown={dialog ? onkeydown : undefined} />
 
 {#if dialog}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->

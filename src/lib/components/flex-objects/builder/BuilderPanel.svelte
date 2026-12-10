@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { portal } from '$lib/utils/portal';
+	import { FOCUSABLE, isTopModal, trapTab } from '$lib/utils/modal-stack';
 	import { X } from 'lucide-svelte';
 
 	/**
@@ -29,8 +30,6 @@
 	let panelEl = $state<HTMLDivElement | null>(null);
 	const titleId = $props.id();
 
-	const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 	$effect(() => {
 		if (!open || !panelEl) return;
 		const previous = document.activeElement as HTMLElement | null;
@@ -43,6 +42,8 @@
 
 	function onkeydown(e: KeyboardEvent) {
 		if (!open || !panelEl) return;
+		// A confirmation open on top of this one answers Tab and Escape itself.
+		if (!isTopModal(panelEl)) return;
 		if (e.key === 'Escape') {
 			// A dropdown inside handles its own Escape first.
 			if (e.defaultPrevented) return;
@@ -50,23 +51,7 @@
 			if (!busy) onclose();
 			return;
 		}
-		if (e.key === 'Tab') {
-			const items = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
-			if (items.length === 0) return;
-			const first = items[0];
-			const last = items[items.length - 1];
-			const active = document.activeElement as HTMLElement | null;
-			if (!active || !panelEl.contains(active)) {
-				e.preventDefault();
-				first.focus();
-			} else if (e.shiftKey && active === first) {
-				e.preventDefault();
-				last.focus();
-			} else if (!e.shiftKey && active === last) {
-				e.preventDefault();
-				first.focus();
-			}
-		}
+		trapTab(e, panelEl);
 	}
 
 	const widths = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };

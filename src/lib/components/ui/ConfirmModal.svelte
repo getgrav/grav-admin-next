@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { AlertTriangle, Trash2 } from 'lucide-svelte';
 	import { portal } from '$lib/utils/portal';
+	import { isTopModal, trapTab } from '$lib/utils/modal-stack';
 
 	interface Props {
 		open: boolean;
@@ -55,28 +56,16 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
+		// Another dialog opened over this one answers the keys itself.
+		if (!dialogEl || !isTopModal(dialogEl)) return;
 		if (e.key === 'Escape') {
+			// Handled here: a sheet underneath must not close too.
+			e.preventDefault();
 			oncancel();
 			return;
 		}
 		// Keep Tab inside the dialog rather than wandering off into the page behind it.
-		if (e.key === 'Tab' && dialogEl) {
-			const buttons = Array.from(dialogEl.querySelectorAll<HTMLElement>('button:not([disabled])'));
-			if (buttons.length === 0) return;
-			const first = buttons[0];
-			const last = buttons[buttons.length - 1];
-			const active = document.activeElement as HTMLElement | null;
-			if (!active || !dialogEl.contains(active)) {
-				e.preventDefault();
-				first.focus();
-			} else if (e.shiftKey && active === first) {
-				e.preventDefault();
-				last.focus();
-			} else if (!e.shiftKey && active === last) {
-				e.preventDefault();
-				first.focus();
-			}
-		}
+		trapTab(e, dialogEl);
 	}
 </script>
 
