@@ -53,6 +53,8 @@
 	/** Browser previews of the files uploaded into the draft (its server URLs aren't served). */
 	const previews = new LocalPreviews();
 	onDestroy(() => previews.revokeAll());
+	/** Names the draft's files were stored under (the server may rename an upload). */
+	let draftTaken = new Set<string>();
 
 	/** A file removed from a field before the first save leaves the draft, so it isn't moved to the new object. */
 	function removeDraftFile(filename: string) {
@@ -63,8 +65,16 @@
 	setContext('mediaSource', (): MediaSource => ({
 		apiBase: draftBase,
 		invalidationKeys: [],
-		draft: draftBase ? { previews, removeFile: removeDraftFile } : undefined,
+		draft: draftBase ? { previews, taken: draftTaken, removeFile: removeDraftFile } : undefined,
 	}));
+
+	/** Start over with an empty draft folder: a first visit, or after a create with Create & Add Another. */
+	function startDraft() {
+		previews.revokeAll();
+		draftTaken = new Set();
+		draftId = newDraftId();
+		draftMediaItems = [];
+	}
 
 	// Shared media list so file fields can show thumbnails of draft uploads.
 	let draftMediaItems = $state<MediaItem[]>([]);
@@ -156,9 +166,7 @@
 			blueprint = blueprintResult;
 			directory = meta;
 			configData = seedForm(blueprintResult.fields);
-			previews.revokeAll();
-			draftId = newDraftId();
-			draftMediaItems = [];
+			startDraft();
 		} catch {
 			error = i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.FAILED_TO_LOAD_BLUEPRINT', { type });
 		} finally {
@@ -221,9 +229,7 @@
 			if (afterSave === 'create-new') {
 				// Reset form for another new item, with a fresh draft folder
 				configData = blueprint ? seedForm(blueprint.fields) : {};
-				previews.revokeAll();
-				draftId = newDraftId();
-				draftMediaItems = [];
+				startDraft();
 			} else if (afterSave === 'list') {
 				goto(`${base}/flex-objects/${type}`);
 			} else {
@@ -321,12 +327,15 @@
 	{:else if blueprint}
 		<div class="flex-1 overflow-y-auto">
 			<div class="space-y-6 px-6 py-6">
-				<BlueprintForm
-					fields={blueprint.fields}
-					data={configData}
-					onchange={handleBlueprintChange}
-					errors={validationErrors}
-				/>
+				<!-- A new draft remounts the form: the file fields' uploaders are set up once, for one draft. -->
+				{#key draftId}
+					<BlueprintForm
+						fields={blueprint.fields}
+						data={configData}
+						onchange={handleBlueprintChange}
+						errors={validationErrors}
+					/>
+				{/key}
 			</div>
 		</div>
 	{/if}

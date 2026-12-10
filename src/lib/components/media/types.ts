@@ -59,6 +59,11 @@ export interface MediaSource {
 
 export interface DraftMedia {
 	previews: LocalPreviews;
+	/**
+	 * The names the draft's files were stored under (the server may rename an
+	 * upload), so each new upload can tell which file in the draft is its own.
+	 */
+	taken: Set<string>;
 	/** A file was removed from a field before the first save. */
 	removeFile(filename: string): void;
 }
