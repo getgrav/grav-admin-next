@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { base } from '$app/paths';
+	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { sidebarStore } from '$lib/stores/sidebar.svelte';
 	import {
-		getDirectoriesOverview,
 		type FlexAvailableDirectory,
 		type FlexDirectoryInfo,
 		type FlexDoctorCounts,
 		type FlexOverviewEntry,
 	} from '$lib/api/endpoints/flexObjects';
 	import { getPluginConfig, savePluginConfig } from '$lib/api/endpoints/gpm';
+	import { forgetBuilderStatus, getCollectionsOverview, type BuilderStatus } from '$lib/api/endpoints/flexBuilder';
+	import { reasonText } from '$lib/components/flex-objects/builder/field-types';
 	import { invalidations } from '$lib/stores/invalidation.svelte';
 	import { faIconClass } from '$lib/utils/fa-icon';
 	import { timeAgo } from '$lib/utils/time-ago';
@@ -20,9 +22,11 @@
 	import LoadErrorState from '$lib/components/ui/LoadErrorState.svelte';
 	import { toast } from 'svelte-sonner';
 	import { onMount } from 'svelte';
-	import { Loader2, Database, CircleAlert, AlertTriangle, Power } from 'lucide-svelte';
+	import { Loader2, Database, CircleAlert, AlertTriangle, Power, Plus, PencilRuler, Lock } from 'lucide-svelte';
 
-	let entries = $state<FlexOverviewEntry[]>([]);
+	let entries = $state<(FlexOverviewEntry & { builder?: BuilderStatus })[]>([]);
+	/** The server offers the collection builder to this user (Flex Objects 2.0, super admins). */
+	let canBuild = $state(false);
 	/** First load done; later refetches (focus, invalidation) keep the cards on screen. */
 	let loaded = $state(false);
 	let loadError = $state('');
@@ -37,12 +41,19 @@
 	async function load() {
 		loadError = '';
 		try {
-			entries = await getDirectoriesOverview();
+			const overview = await getCollectionsOverview();
+			entries = overview.entries;
+			canBuild = overview.features.includes('builder');
+			forgetBuilderStatus();
 		} catch (err) {
 			loadError = err instanceof Error ? err.message : '';
 		} finally {
 			loaded = true;
 		}
+	}
+
+	function entryBuilder(entry: FlexOverviewEntry): BuilderStatus | null {
+		return (entry as { builder?: BuilderStatus }).builder ?? null;
 	}
 
 	function doctorCounts(dir: FlexDirectoryInfo): FlexDoctorCounts | null {
@@ -85,6 +96,27 @@
 	});
 </script>
 
+{#snippet builderAction(dir: FlexOverviewEntry)}
+	{@const status = canBuild ? entryBuilder(dir) : null}
+	{#if status}
+		<!-- A refused collection still links to the builder, which explains why and shows the file. -->
+		<a
+			href="{base}/flex-objects/{dir.type}/builder"
+			class="relative z-10 ms-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
+				{status.editable ? 'text-muted-foreground hover:bg-accent hover:text-foreground' : 'text-muted-foreground/60 hover:text-muted-foreground'}"
+			title={status.editable
+				? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.EDIT_FIELDS_FOR', { title: dir.title })
+				: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.REFUSED_TOOLTIP', { reason: reasonText(status.reason) })}
+			aria-label={status.editable
+				? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.EDIT_FIELDS_FOR', { title: dir.title })
+				: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.REFUSED_TOOLTIP', { reason: reasonText(status.reason) })}
+		>
+			{#if status.editable}<PencilRuler size={13} />{:else}<Lock size={12} />{/if}
+			{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.EDIT_FIELDS')}
+		</a>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{i18n.t('ADMIN_NEXT.APP.PAGE_TITLE', { name: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.TITLE') })}</title>
 </svelte:head>
@@ -93,8 +125,8 @@
 	<StickyHeader noBorder>
 		{#snippet children({ scrolled })}
 			<div class="px-6 transition-[padding] duration-200 {scrolled ? 'py-2' : 'pt-6 pb-3'}">
-				<div class="flex items-center {scrolled ? 'min-h-6' : 'min-h-8'}">
-					<div>
+				<div class="flex items-center justify-between gap-4 {scrolled ? 'min-h-6' : 'min-h-8'}">
+					<div class="min-w-0">
 						<h1 class="font-semibold tracking-tight text-foreground transition-[font-size] duration-200 {scrolled ? 'text-sm' : 'text-xl'}">
 							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.TITLE')}
 						</h1>
@@ -104,6 +136,12 @@
 							</p>
 						{/if}
 					</div>
+					{#if canBuild}
+						<Button size="sm" class="shrink-0" disabled={auth.demoMode} onclick={() => goto(`${base}/flex-objects/builder/new`)}>
+							<Plus size={14} />
+							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.NEW_COLLECTION')}
+						</Button>
+					{/if}
 				</div>
 			</div>
 		{/snippet}
@@ -126,16 +164,23 @@
 					<p class="mt-1 text-sm text-muted-foreground">
 						{available.length > 0
 							? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.EMPTY_ENABLE')
-							: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.EMPTY_CREATE')}
+							: canBuild
+								? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.EMPTY_OVERVIEW')
+								: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.EMPTY_CREATE')}
 					</p>
+					{#if canBuild}
+						<Button size="sm" class="mt-4" disabled={auth.demoMode} onclick={() => goto(`${base}/flex-objects/builder/new`)}>
+							<Plus size={14} />
+							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.NEW_COLLECTION')}
+						</Button>
+					{/if}
 				</div>
 			{:else}
 				<div class="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 xl:grid-cols-3">
 					{#each enabled as dir (dir.type)}
 						{@const doctor = doctorCounts(dir)}
-						<a
-							href="{base}/flex-objects/{dir.type}"
-							class="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30"
+						<div
+							class="group relative flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 transition-colors focus-within:border-primary/40 hover:border-primary/40 hover:bg-muted/30"
 						>
 							<div class="flex items-start gap-3">
 								<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
@@ -143,7 +188,10 @@
 								</div>
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
-										<span class="truncate text-sm font-semibold text-foreground group-hover:text-primary-text">{dir.title}</span>
+										<a
+											href="{base}/flex-objects/{dir.type}"
+											class="truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] group-hover:text-primary-text focus-visible:after:ring-2 focus-visible:after:ring-ring"
+										>{dir.title}</a>
 										{#if doctor}
 											<span
 												class="ms-auto inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.625rem] font-semibold {doctor.errors > 0
@@ -161,7 +209,7 @@
 									{/if}
 								</div>
 							</div>
-							{#if typeof dir.count === 'number' || dir.updated}
+							{#if typeof dir.count === 'number' || dir.updated || (canBuild && entryBuilder(dir))}
 								<div class="mt-auto flex items-center gap-3 pt-3 text-xs text-muted-foreground">
 									{#if typeof dir.count === 'number'}
 										<span class="font-medium text-foreground tabular-nums">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.ITEM_COUNT', { count: dir.count })}</span>
@@ -171,9 +219,10 @@
 											{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OVERVIEW.UPDATED', { when: timeAgo(dir.updated * 1000, i18n.t) })}
 										</span>
 									{/if}
+									{@render builderAction(dir)}
 								</div>
 							{/if}
-						</a>
+						</div>
 					{/each}
 				</div>
 			{/if}
@@ -194,6 +243,9 @@
 										<p class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{dir.description}</p>
 									{/if}
 									<p class="mt-1 truncate font-mono text-[0.6875rem] text-muted-foreground/80" title={dir.blueprint}>{dir.type}</p>
+									{#if canBuild && entryBuilder(dir)?.editable}
+										<div class="mt-1.5 -ms-2">{@render builderAction(dir)}</div>
+									{/if}
 								</div>
 								<Button variant="outline" size="sm" class="shrink-0" disabled={auth.demoMode} onclick={() => (enableTarget = dir)}>
 									<Power size={13} />

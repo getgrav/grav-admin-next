@@ -52,6 +52,7 @@
 	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
+	import BuilderListLink from '$lib/components/flex-objects/builder/BuilderListLink.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import LoadErrorState from '$lib/components/ui/LoadErrorState.svelte';
 	import AccessDenied from '$lib/components/ui/AccessDenied.svelte';
@@ -700,6 +701,7 @@
 					</div>
 					{#if directory}
 						<div class="flex shrink-0 items-center gap-2">
+							<BuilderListLink {type} title={directory.title ?? type} />
 							{#if exportFormats.length > 1}
 								<FlexExportMenu formats={exportFormats} selectedCount={selected.length} busy={exporting} onexport={handleExport} />
 							{:else if exportFormats.length === 1}
