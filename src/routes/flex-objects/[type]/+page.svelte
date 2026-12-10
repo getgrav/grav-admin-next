@@ -126,6 +126,8 @@
 	const exportFormats = $derived.by<FlexExportFormat[]>(() => {
 		const exp = directory?.export;
 		if (!exp || Object.keys(exp).length === 0 || exp.enabled === false) return [];
+		// Nothing to export from an empty collection.
+		if (data && data.total === 0 && !isFiltered) return [];
 		if (can && !can.export) return [];
 		if (Array.isArray(exp.formats)) return exp.formats;
 		return ['yaml'];
@@ -298,9 +300,9 @@
 				filterParams: isV2 ? filtersToParams(filters) : undefined,
 			});
 			// A page past the end (rows deleted, a stale link) falls back to the last one.
-			if (result.objects.length === 0 && result.total > 0 && currentPage > 1) {
+			if (result.objects.length === 0 && currentPage > 1) {
 				currentPage = Math.max(1, result.totalPages);
-				return loadObjects();
+				if (result.total > 0) return loadObjects();
 			}
 			data = result;
 			currentPage = result.page;
@@ -786,7 +788,7 @@
 										{:else}
 											<button
 												type="button"
-												class="inline-flex items-center gap-1 uppercase tracking-wider hover:text-foreground"
+												class="inline-flex items-center gap-1 whitespace-nowrap uppercase tracking-wider hover:text-foreground"
 												onclick={() => toggleSort(col)}
 											>
 												{col.label}

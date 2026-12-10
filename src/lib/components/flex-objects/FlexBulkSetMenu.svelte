@@ -46,7 +46,7 @@
 <FlexPopover
 	bind:open
 	{disabled}
-	align="start"
+	align="end"
 	panelClass="w-60 py-1"
 	triggerClass="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-50"
 >
