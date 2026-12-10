@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { ChevronLeft, Check, SlidersHorizontal, X, Search } from 'lucide-svelte';
 	import SegmentedToggle from '$lib/components/ui/SegmentedToggle.svelte';
@@ -67,6 +68,14 @@
 		clearTimeout(typingTimer);
 		typingTimer = setTimeout(() => setFilter(name, filter), 350);
 	}
+
+	// The filters changing from outside (Clear all, a chip removed, another view from the
+	// address bar) drops a pending edit, which would otherwise bring the old value back.
+	$effect(() => {
+		filters;
+		clearTimeout(typingTimer);
+	});
+	onDestroy(() => clearTimeout(typingTimer));
 
 	function boolValue(name: string): 'any' | 'yes' | 'no' {
 		const f = filters[name];

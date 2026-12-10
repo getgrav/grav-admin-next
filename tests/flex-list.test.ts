@@ -10,8 +10,10 @@ import {
 	isBulkSettable,
 	moveItem,
 	paramsToFilters,
+	isColumnCandidate,
 	paramsToState,
 	resolveColumns,
+	settlePage,
 	stateToParams,
 	toQueryString,
 	type FlexFilterKind,
@@ -109,7 +111,44 @@ test('reading the URL falls back to the defaults for bad values', () => {
 	assert.equal(s.page, 1);
 	assert.equal(s.perPage, 25);
 	assert.equal(s.sort, 'updated');
+	// The sort was ignored, so the directory's own order stays (`updated desc`).
+	assert.equal(s.order, 'desc');
+});
+
+test('a valid sort in the URL without an order starts ascending', () => {
+	const s = paramsToState(new URLSearchParams('sort=title'), { perPage: 25, sort: 'updated', order: 'desc' }, kinds);
+	assert.equal(s.sort, 'title');
 	assert.equal(s.order, 'asc');
+});
+
+test('no sort in the URL keeps the directory default order', () => {
+	const s = paramsToState(new URLSearchParams(''), { perPage: 25, sort: 'updated', order: 'desc' }, kinds);
+	assert.equal(s.sort, 'updated');
+	assert.equal(s.order, 'desc');
+});
+
+test('the column chooser offers scalar fields whether or not they can be filtered', () => {
+	assert.equal(isColumnCandidate({ type: 'text' }), true);
+	assert.equal(isColumnCandidate({ type: 'number' }), true);
+	assert.equal(isColumnCandidate({ type: 'textarea' }), true);
+	assert.equal(isColumnCandidate({ type: 'toggle' }), true);
+});
+
+test('the column chooser leaves out media, editors, lists and secrets', () => {
+	for (const type of ['file', 'avatar', 'pagemedia', 'markdown', 'editor', 'list', 'array', 'key-value', 'password', '2fa_secret']) {
+		assert.equal(isColumnCandidate({ type }), false, type);
+	}
+	// A directory's own list column is always offered.
+	assert.equal(isColumnCandidate({ type: 'file', list: true }), true);
+});
+
+test('a page past the end goes to the last page and reloads, or to page 1 when nothing is left', () => {
+	assert.deepEqual(settlePage({ page: 5, total: 20, totalPages: 2, count: 0 }, 5), { reloadAt: 2, page: 2 });
+	assert.deepEqual(settlePage({ page: 3, total: 0, totalPages: 0, count: 0 }, 3), { reloadAt: null, page: 1 });
+	assert.deepEqual(settlePage({ page: 1, total: 0, totalPages: 0, count: 0 }, 1), { reloadAt: null, page: 1 });
+	assert.deepEqual(settlePage({ page: 2, total: 20, totalPages: 2, count: 5 }, 2), { reloadAt: null, page: 2 });
+	// Never ask again for the page that just came back empty.
+	assert.deepEqual(settlePage({ page: 2, total: 20, totalPages: 2, count: 0 }, 2), { reloadAt: null, page: 2 });
 });
 
 test('reading the URL restores what stateToParams wrote', () => {

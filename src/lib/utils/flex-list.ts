@@ -156,12 +156,14 @@ export function paramsToState(
 ): FlexListState {
 	const page = Number.parseInt(params.get('page') ?? '', 10);
 	const perPage = Number.parseInt(params.get('per_page') ?? '', 10);
-	const sort = params.get('sort');
+	const rawSort = params.get('sort');
+	const sort = rawSort && FIELD_NAME.test(rawSort) ? rawSort : null;
 	const order = params.get('order');
 	return {
 		page: Number.isFinite(page) && page > 0 ? page : 1,
 		perPage: Number.isFinite(perPage) && perPage > 0 && perPage <= 500 ? perPage : defaults.perPage,
-		sort: sort && FIELD_NAME.test(sort) ? sort : defaults.sort,
+		sort: sort ?? defaults.sort,
+		// A sort that was ignored as invalid leaves the directory's own order alone.
 		order: order === 'desc' || order === 'asc' ? order : sort ? 'asc' : defaults.order,
 		search: params.get('search') ?? '',
 		filters: paramsToFilters(params, kinds),
@@ -211,6 +213,36 @@ export function moveItem<T>(list: T[], index: number, delta: -1 | 1): T[] {
 	const next = [...list];
 	[next[index], next[target]] = [next[target], next[index]];
 	return next;
+}
+
+/**
+ * Field types that make no readable list column: files and media, editors and
+ * long text blocks, nested lists and maps, and secrets. Everything else is
+ * offered in the column chooser, whether or not the field can be filtered.
+ */
+const NO_COLUMN_TYPES = new Set([
+	'file',
+	'avatar',
+	'pagemedia',
+	'filepicker',
+	'pagemediaselect',
+	'media',
+	'markdown',
+	'editor',
+	'frontmatter',
+	'list',
+	'array',
+	'elements',
+	'key-value',
+	'password',
+	'2fa_secret',
+	'ignore',
+	'value',
+]);
+
+/** Whether the column chooser may offer a field that is not one of the directory's list columns. */
+export function isColumnCandidate(field: { type: string; list?: boolean }): boolean {
+	return !!field.list || !NO_COLUMN_TYPES.has(field.type);
 }
 
 /** Field types whose value is a single choice, so a bulk "Set" makes sense. */
@@ -268,6 +300,21 @@ function hasField(row: Record<string, unknown>, name: string): boolean {
 		node = (node as Record<string, unknown>)[part];
 	}
 	return true;
+}
+
+/**
+ * What to do with a loaded page of the list. A page past the end (rows were
+ * deleted, a stale link) goes to the last page and loads again, or to page 1
+ * when nothing is left at all, never back to the page that was asked for.
+ */
+export function settlePage(
+	result: { page: number; total: number; totalPages: number; count: number },
+	requested: number,
+): { reloadAt: number | null; page: number } {
+	if (result.total === 0) return { reloadAt: null, page: 1 };
+	const last = Math.max(1, result.totalPages);
+	if (result.count === 0 && requested > last) return { reloadAt: last, page: last };
+	return { reloadAt: null, page: result.page };
 }
 
 /**

@@ -36,16 +36,18 @@
 		doctorLevels,
 		extrasSupported,
 		isBulkSettable,
+		isColumnCandidate,
 		listFieldsParam,
 		paramsToState,
 		resolveColumns,
+		settlePage,
 		stateToParams,
 		toQueryString,
 		type FlexFilterKind,
 		type FlexFilters,
 		type FlexListState,
 	} from '$lib/utils/flex-list';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
@@ -170,12 +172,12 @@
 	 */
 	let extrasMissing = $state(false);
 
-	/** Other fields the column chooser offers: any list or filterable (scalar) field. */
+	/** Other fields the column chooser offers: any field that reads as a value (not media, editors, lists or secrets). */
 	const extraColumns = $derived.by<FlexColumn[]>(() => {
 		if (extrasMissing || !fields) return [];
 		const listNames = new Set(listColumns.map((c) => c.name));
 		return fields
-			.filter((f) => !listNames.has(f.name) && (f.list || f.filter !== null))
+			.filter((f) => !listNames.has(f.name) && isColumnCandidate(f))
 			.map((f) => ({ name: f.name, label: f.label, type: f.type, options: f.options, sortable: f.sortable }));
 	});
 
@@ -267,7 +269,12 @@
 		}
 	}
 
+	/** Counts list requests, so a slow answer to an earlier one never replaces a later one. */
+	let loadSeq = 0;
+
 	async function loadDirectory() {
+		loadSeq++;
+		clearTimeout(searchTimer);
 		loading = true;
 		loadError = null;
 		data = null;
@@ -293,13 +300,15 @@
 	}
 
 	async function loadObjects() {
-		if (!directory) return;
+		if (!directory || directory.type !== type) return;
+		const seq = ++loadSeq;
+		const requested = type;
 		loading = true;
 		syncUrl();
 		// Fields outside the directory's list columns only come back when asked for.
 		const fieldsParam = isV2 ? listFieldsParam(visibleNames, listColumns.map((c) => c.name)) : undefined;
 		try {
-			const result = await getObjects(type, {
+			const result = await getObjects(requested, {
 				page: currentPage,
 				perPage,
 				search: search || undefined,
@@ -308,25 +317,29 @@
 				filterParams: isV2 ? filtersToParams(filters) : undefined,
 				fields: fieldsParam,
 			});
+			// A newer request (or another collection) took over while this one was out.
+			if (seq !== loadSeq || requested !== type) return;
 			requestedFields = !!fieldsParam;
-			// A page past the end (rows deleted, a stale link) falls back to the last one.
-			if (result.objects.length === 0 && currentPage > 1) {
-				currentPage = Math.max(1, result.totalPages);
-				if (result.total > 0) return loadObjects();
-			}
+			const settled = settlePage(
+				{ page: result.page, total: result.total, totalPages: result.totalPages, count: result.objects.length },
+				currentPage,
+			);
+			currentPage = settled.page;
+			if (settled.reloadAt !== null) return loadObjects();
 			data = result;
-			currentPage = result.page;
 			if (fieldsParam && !extrasSupported(result.objects, extraVisible)) extrasMissing = true;
 			syncUrl();
 		} catch {
+			if (seq !== loadSeq || requested !== type) return;
 			toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_LOAD_OBJECTS'));
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
 	/** A change to what the list shows: back to page 1, clear the selection. */
 	function requery() {
+		clearTimeout(searchTimer);
 		currentPage = 1;
 		selected = [];
 		openDetailKey = null;
@@ -340,7 +353,7 @@
 	}
 
 	// Debounced search
-	let searchTimer: ReturnType<typeof setTimeout>;
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	function handleSearchInput() {
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(requery, 300);
@@ -537,6 +550,8 @@
 	$effect(() => {
 		type;
 		loadDirectory();
+		// Leaving this collection (or the page) drops a pending search so it can't run later.
+		return () => clearTimeout(searchTimer);
 	});
 
 	// Following a link to this same list (the sidebar entry, a shared URL)
@@ -549,9 +564,15 @@
 		loadObjects();
 	});
 
-	onMount(() => {
-		const unsub = invalidations.subscribe(`flex-objects:${type}:*`, () => loadObjects());
-		const unsubFocus = invalidations.subscribe('*:focus', () => loadObjects());
+	// Live updates for this collection; the subscription moves with `type`, since
+	// the page stays mounted when the sidebar switches between two collections.
+	$effect(() => {
+		const current = type;
+		const reload = () => {
+			if (directory?.type === current) untrack(() => loadObjects());
+		};
+		const unsub = invalidations.subscribe(`flex-objects:${current}:*`, reload);
+		const unsubFocus = invalidations.subscribe('*:focus', reload);
 		return () => {
 			unsub();
 			unsubFocus();
