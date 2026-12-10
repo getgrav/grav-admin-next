@@ -109,7 +109,7 @@
 					maxlength={48}
 					spellcheck="false"
 					autocomplete="off"
-					placeholder="books"
+					placeholder={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.TYPE_PLACEHOLDER')}
 					oninput={(e) => setType((e.target as HTMLInputElement).value)}
 					onblur={() => (typeTouched = true)}
 				/>

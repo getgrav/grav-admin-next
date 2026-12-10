@@ -26,6 +26,7 @@
 		canonicalJson,
 		clone,
 		duplicateField,
+		fileChangedSince,
 		moveItem,
 		newField,
 		suggestLabel,
@@ -272,31 +273,52 @@
 		await runPreview();
 	}
 
+	/** Bumped by each preview and by closing Review, so an answer that is no longer wanted is dropped. */
+	let previewSeq = 0;
+	/** The model the shown preview was made from: what Save writes. */
+	let reviewed: BuilderModel | null = null;
+
 	async function runPreview() {
 		if (!model) return;
+		const seq = ++previewSeq;
+		const sent = snapshot();
 		reviewLoading = true;
 		reviewError = '';
 		preview = null;
+		reviewed = null;
 		try {
-			preview = await previewBuilder(isNew ? model.type : (type ?? ''), snapshot(), isNew);
-			flagged = preview.doctor.filter((d) => d.level === 'error' && d.field).map((d) => d.field as string);
+			const next = await previewBuilder(isNew ? sent.type : (type ?? ''), sent, isNew);
+			if (seq !== previewSeq) return;
+			preview = next;
+			reviewed = sent;
+			flagged = next.doctor.filter((d) => d.level === 'error' && d.field).map((d) => d.field as string);
+			// The file changed since it was opened: the diff is against the newer file and a save would be refused, so say so now.
+			if (!isNew && fileChangedSince(hash, next.hash)) conflict = true;
 		} catch (err) {
+			if (seq !== previewSeq) return;
 			const info = readBuilderError(err);
 			reviewError = info?.code === 'flex_builder_locked' ? reasonText(info.reason) : info?.detail || i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.REVIEW.PREVIEW_FAILED');
 		} finally {
-			reviewLoading = false;
+			if (seq === previewSeq) reviewLoading = false;
 		}
 	}
 
+	function closeReview() {
+		previewSeq++;
+		reviewLoading = false;
+		reviewOpen = false;
+	}
+
 	async function save() {
-		if (!model || saving) return;
+		if (!model || saving || !reviewed) return;
+		const toSave = reviewed;
 		saving = true;
 		reviewError = '';
 		refused = null;
 		try {
 			if (isNew) {
-				const result = await createCollection(snapshot(), enableNow);
-				baseline = canonicalJson(model);
+				const result = await createCollection(toSave, enableNow);
+				baseline = canonicalJson(toSave);
 				created = { type: result.type, title: result.model?.title || model.title || result.type, enabled: result.enabled };
 				reviewOpen = false;
 				pageState = 'created';
@@ -304,7 +326,7 @@
 				if (result.enabled) await sidebarStore.load();
 				toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CREATED', { title: created.title }));
 			} else {
-				const result = await saveBuilder(type ?? '', snapshot(), hash);
+				const result = await saveBuilder(type ?? '', toSave, hash);
 				applyLoad(result);
 				reviewOpen = false;
 				forgetBuilderStatus();
@@ -602,6 +624,7 @@
 	open={reviewOpen}
 	{isNew}
 	title={model?.title || model?.type || type || ''}
+	type={(isNew ? model?.type : type) ?? ''}
 	path={filePath}
 	loading={reviewLoading}
 	{preview}
@@ -614,7 +637,7 @@
 	onsave={save}
 	onretry={runPreview}
 	onreload={reloadFromFile}
-	onclose={() => (reviewOpen = false)}
+	onclose={closeReview}
 />
 
 <UnsavedChangesModal {guard} />

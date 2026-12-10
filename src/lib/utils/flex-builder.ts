@@ -276,3 +276,12 @@ export function savedNames(model: BuilderModel | null): string[] {
 export function hasContent(model: BuilderModel): boolean {
 	return model.fields.length > 0 || !!model.title || !!model.type;
 }
+
+/**
+ * Whether the blueprint file changed on disk since the builder opened it:
+ * a preview answers with the hash of the file as it is now. Unknown (no hash
+ * on either side, as for a new collection) is not a change.
+ */
+export function fileChangedSince(openedHash: string | null | undefined, currentHash: string | null | undefined): boolean {
+	return !!openedHash && !!currentHash && openedHash !== currentHash;
+}

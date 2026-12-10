@@ -6,6 +6,7 @@ import {
 	duplicateField,
 	emptyField,
 	fieldProblems,
+	fileChangedSince,
 	filterOff,
 	hintChips,
 	insertAt,
@@ -155,4 +156,13 @@ test('suggestLabel uses the first text-like field', () => {
 	};
 	assert.equal(suggestLabel(model), '{{ object.title }}');
 	assert.equal(suggestLabel({ ...model, fields: [newField(SELECT, 'genre')] }), '');
+});
+
+test('fileChangedSince: a preview hash other than the opened one means the file changed', () => {
+	assert.equal(fileChangedSince('h1', 'h1'), false);
+	assert.equal(fileChangedSince('h1', 'h2'), true);
+	// A new collection has no file yet, and an older answer may carry no hash.
+	assert.equal(fileChangedSince('', null), false);
+	assert.equal(fileChangedSince('h1', null), false);
+	assert.equal(fileChangedSince(null, 'h2'), false);
 });

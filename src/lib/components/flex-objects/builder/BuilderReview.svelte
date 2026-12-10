@@ -17,6 +17,8 @@
 		isNew: boolean;
 		/** The collection's title, for the heading. */
 		title: string;
+		/** The collection's type, for warnings that name its files or commands. */
+		type: string;
 		/** The blueprint file, as the user knows it (user/blueprints/flex-objects/x.yaml). */
 		path: string;
 		loading: boolean;
@@ -36,7 +38,7 @@
 		onclose: () => void;
 	}
 
-	let { open, isNew, title, path, loading, preview, refused = null, error = '', saving, conflict, enableNow, onenablechange, onsave, onretry, onreload, onclose }: Props = $props();
+	let { open, isNew, title, type, path, loading, preview, refused = null, error = '', saving, conflict, enableNow, onenablechange, onsave, onretry, onreload, onclose }: Props = $props();
 
 	let copied = $state(false);
 	let confirmReload = $state(false);
@@ -76,6 +78,8 @@
 			case 'type_changed': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.WARN.TYPE_CHANGED', { field });
 			case 'comments': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.WARN.COMMENTS');
 			case 'label_field': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.WARN.LABEL_FIELD', { field });
+			case 'query_values': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.WARN.QUERY_VALUES', { type });
+			case 'config_override': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.NOTE_CONFIG_OVERRIDE', { type });
 			default: return w.message;
 		}
 	}
