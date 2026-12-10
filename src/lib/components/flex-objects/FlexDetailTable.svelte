@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		deleteObject,
 		getObjects,
 		type FlexDetailConfig,
 		type FlexListFieldConfig,
@@ -8,23 +7,22 @@
 		type FlexObjectsPage,
 	} from '$lib/api/endpoints/flexObjects';
 	import { i18n } from '$lib/stores/i18n.svelte';
-	import { dialogs } from '$lib/stores/dialogs.svelte';
+	import { invalidations } from '$lib/stores/invalidation.svelte';
+	import { untrack } from 'svelte';
+	import { confirmFlexDelete, deleteFlexObject, explainDeleteError } from '$lib/stores/flexDelete.svelte';
+	import { objectHref } from '$lib/utils/flex-relations';
 	import { Button } from '$lib/components/ui/button';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { linkClick } from '$lib/utils/navLink';
 	import { toast } from 'svelte-sonner';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
-	import FlexCellValue from '$lib/components/flex-objects/FlexCellValue.svelte';
-	import FlexMediaCell from '$lib/components/flex-objects/FlexMediaCell.svelte';
-	import { FLEX_MEDIA_TYPES, isScalarArray, isUrlValue } from '$lib/utils/flex-cell';
+	import FlexListCell from '$lib/components/flex-objects/FlexListCell.svelte';
+	import type { FlexColumn } from '$lib/utils/flex-cell';
 	import {
 		ArrowDown,
 		ArrowUp,
 		ArrowUpDown,
-		CircleCheck,
-		CircleX,
-		ExternalLink,
 		Loader2,
 		Pencil,
 		Trash2,
@@ -33,20 +31,15 @@
 	interface Props {
 		detail: FlexDetailConfig;
 		localValue: string | number | boolean;
+		/** Draw the title bar (off when a relation panel draws its own). */
+		showHeader?: boolean;
+		/** Ask the server what a delete changes before confirming (Flex Objects 2.0 relations). */
+		checkReferences?: boolean;
+		/** Told the number of matching items after each load. */
+		ontotal?: (total: number) => void;
 	}
 
-	type DetailColumn = {
-		name: string;
-		label: string;
-		type: string;
-		width?: number;
-		link?: string;
-		options?: Record<string, string>;
-	};
-
-	let { detail, localValue }: Props = $props();
-
-	const DATE_TYPES = new Set(['date', 'datetime', 'datetime-local']);
+	let { detail, localValue, showHeader = true, checkReferences = false, ontotal }: Props = $props();
 
 	let data = $state<FlexObjectsPage | null>(null);
 	let loading = $state(true);
@@ -56,8 +49,9 @@
 	let sortField = $state<string | null>(null);
 	let sortOrder = $state<'asc' | 'desc'>('asc');
 	let deletingKey = $state<string | null>(null);
+	let loadSeq = 0;
 
-	const columns = $derived.by<DetailColumn[]>(() => {
+	const columns = $derived.by<FlexColumn[]>(() => {
 		const fields = detail.fields ?? {};
 		const fieldTypes = detail.field_types ?? {};
 		const fieldOptions = detail.field_options ?? {};
@@ -101,6 +95,21 @@
 		void loadObjects(relationType, foreignKey, value, page, limit, sort, order);
 	});
 
+	// A change to the related collection elsewhere (an Undo that restored an item, an edit in
+	// another tab) reloads the rows and the count. Not during this table's own delete, which
+	// reloads when it's done.
+	$effect(() => {
+		const relationType = detail.relation.type;
+		return invalidations.subscribe(`flex-objects:${relationType}:*`, () => {
+			if (deletingKey) return;
+			untrack(() => void reload());
+		});
+	});
+
+	function reload() {
+		return loadObjects(detail.relation.type, detail.relation.foreign_key, localValue, currentPage, perPage, sortField, sortOrder);
+	}
+
 	function formatLabel(name: string): string {
 		return name
 			.replace(/_/g, ' ')
@@ -116,21 +125,26 @@
 		sort: string | null,
 		order: 'asc' | 'desc',
 	) {
+		const seq = ++loadSeq;
 		loading = true;
 		error = false;
 		try {
-			data = await getObjects(type, {
+			const result = await getObjects(type, {
 				page,
 				perPage: limit,
 				sort: sort ?? undefined,
 				order: sort ? order : undefined,
 				filters: { [foreignKey]: value },
 			});
+			// A newer load (another page, sort, or a reload) took over meanwhile.
+			if (seq !== loadSeq) return;
+			data = result;
 			if (currentPage !== data.page) currentPage = data.page;
+			ontotal?.(data.total);
 		} catch {
-			error = true;
+			if (seq === loadSeq) error = true;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -144,80 +158,40 @@
 		currentPage = 1;
 	}
 
-	function toDate(val: unknown): Date | null {
-		let ms: number | null = null;
-		if (typeof val === 'number') {
-			ms = val < 1e11 ? val * 1000 : val;
-		} else if (typeof val === 'string') {
-			const trimmed = val.trim();
-			if (trimmed === '') return null;
-			if (/^\d+$/.test(trimmed)) {
-				const n = Number(trimmed);
-				ms = n < 1e11 ? n * 1000 : n;
-			} else {
-				const parsed = Date.parse(trimmed);
-				if (Number.isNaN(parsed)) return null;
-				ms = parsed;
-			}
-		}
-		if (ms === null) return null;
-		const d = new Date(ms);
-		return Number.isNaN(d.getTime()) ? null : d;
-	}
-
-	function formatDateCell(val: unknown, withTime: boolean): string {
-		if (val === null || val === undefined || val === '') return '';
-		const d = toDate(val);
-		if (!d) return String(val);
-		const opts: Intl.DateTimeFormatOptions = {
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit',
-		};
-		if (withTime) {
-			opts.hour = '2-digit';
-			opts.minute = '2-digit';
-			opts.hour12 = false;
-		}
-		return d.toLocaleString(undefined, opts);
-	}
-
 	function fallback(key: string, text: string, params?: Record<string, string | number | boolean | Date | null | undefined>): string {
 		return i18n.has(key) ? i18n.t(key, params) : text;
 	}
 
+	/** Accounts and groups open on their own screens, everything else in the generic editor. */
+	function editHref(key: string): string {
+		return `${base}${objectHref(detail.relation.type, key)}`;
+	}
+
 	function editObject(key: string) {
-		goto(`${base}/flex-objects/${detail.relation.type}/${key}`);
+		goto(editHref(key));
 	}
 
 	async function confirmDeleteObject(object: FlexObject) {
-		const ok = await dialogs.confirm({
-			title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
+		const choice = await confirmFlexDelete({
+			type: detail.relation.type,
+			key: object.key,
+			label: typeof object.__label === 'string' ? object.__label : undefined,
+			checkReferences,
 			message: fallback(
 				'ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM',
 				'Are you sure you want to delete this object? This action cannot be undone.',
 			),
-			confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
-			cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
-			variant: 'destructive',
 		});
-		if (!ok) return;
+		if (!choice) return;
 
 		deletingKey = object.key;
 		try {
-			await deleteObject(detail.relation.type, object.key);
-			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_DELETED'));
-			await loadObjects(
-				detail.relation.type,
-				detail.relation.foreign_key,
-				localValue,
-				currentPage,
-				perPage,
-				sortField,
-				sortOrder,
-			);
-		} catch {
-			toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
+			await deleteFlexObject(detail.relation.type, object.key, label, choice);
+			await reload();
+		} catch (err) {
+			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
+			if (!explainDeleteError(err, label)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
 			deletingKey = null;
 		}
@@ -225,16 +199,18 @@
 </script>
 
 <div class="border-y border-border bg-muted/20">
-	<div class="flex items-center justify-between border-b border-border px-4 py-2">
-		<div class="min-w-0">
-			<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				{detail.title ?? detail.label ?? detail.relation.type}
+	{#if showHeader}
+		<div class="flex items-center justify-between border-b border-border px-4 py-2">
+			<div class="min-w-0">
+				<div class="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					{detail.title ?? detail.label ?? detail.relation.type}
+				</div>
 			</div>
+			{#if loading}
+				<Loader2 size={14} class="animate-spin text-muted-foreground" />
+			{/if}
 		</div>
-		{#if loading}
-			<Loader2 size={14} class="animate-spin text-muted-foreground" />
-		{/if}
-	</div>
+	{/if}
 
 	{#if error}
 		<div class="px-4 py-4 text-sm text-destructive">
@@ -280,48 +256,7 @@
 						<tr class="border-b border-border/70 bg-background/60">
 							{#each columns as col}
 								<td class="px-4 py-2 text-foreground">
-									{#if col.type === 'toggle'}
-										{@const val = obj[col.name]}
-										{#if val}
-											<CircleCheck size={15} class="text-green-500" />
-										{:else}
-											<CircleX size={15} class="text-red-400" />
-										{/if}
-									{:else if FLEX_MEDIA_TYPES.has(col.type)}
-										<FlexMediaCell preview={obj.__media?.[col.name]} />
-									{:else if DATE_TYPES.has(col.type)}
-										{formatDateCell(obj[col.name], col.type !== 'date')}
-									{:else if isScalarArray(obj[col.name])}
-										<div class="flex flex-wrap gap-1">
-											{#each (obj[col.name] as unknown[]).slice(0, 5) as tag}
-												<span class="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-													<FlexCellValue value={tag} options={col.options} />
-												</span>
-											{/each}
-											{#if (obj[col.name] as unknown[]).length > 5}
-												<span class="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-													+{(obj[col.name] as unknown[]).length - 5}
-												</span>
-											{/if}
-										</div>
-									{:else if col.options}
-										<FlexCellValue value={obj[col.name]} options={col.options} />
-									{:else if isUrlValue(obj[col.name])}
-										{@const url = String(obj[col.name])}
-										{#if url}
-											<a
-												href={url}
-												target="_blank"
-												rel="noopener noreferrer"
-												class="inline-flex max-w-[200px] items-center gap-1 text-primary-text hover:underline"
-											>
-												<ExternalLink size={12} class="shrink-0" />
-												<span class="truncate">{url.replace(/^https?:\/\//, '')}</span>
-											</a>
-										{/if}
-									{:else}
-										<FlexCellValue value={obj[col.name]} options={col.options} />
-									{/if}
+									<FlexListCell {obj} {col} />
 								</td>
 							{/each}
 							{#if showActions}
@@ -332,7 +267,7 @@
 												class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 												aria-label={i18n.t('ADMIN_NEXT.EDIT')}
 												title={i18n.t('ADMIN_NEXT.EDIT')}
-												href="{base}/flex-objects/{detail.relation.type}/{obj.key}"
+												href={editHref(obj.key)}
 												onclick={linkClick(() => editObject(obj.key))}
 											>
 												<Pencil size={14} />

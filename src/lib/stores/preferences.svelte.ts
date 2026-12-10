@@ -160,6 +160,12 @@ interface LocalState {
 	collapsedEditorCards: string[];
 	/** Time frame of the dashboard's Page Views chart. */
 	popularityRange: PopularityRangeKey;
+	/**
+	 * Columns chosen in a Flex Objects list, in order, keyed `<username>:<type>`
+	 * so each account on a shared browser keeps its own. Device-local: the
+	 * server's user preferences only accept known keys.
+	 */
+	flexColumns: Record<string, string[]>;
 }
 
 const LOCAL_DEFAULTS: LocalState = {
@@ -169,6 +175,7 @@ const LOCAL_DEFAULTS: LocalState = {
 	pagesChunkSize: 100,
 	collapsedEditorCards: [],
 	popularityRange: '14d',
+	flexColumns: {},
 };
 
 function loadLocal(): LocalState {
@@ -228,6 +235,16 @@ const NO_MEDIA_CONSTRAINTS: MediaUploadSettings = {
 	maxHeight: 0,
 };
 
+function asColumnMap(value: unknown): Record<string, string[]> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+	const out: Record<string, string[]> = {};
+	for (const [key, list] of Object.entries(value as Record<string, unknown>)) {
+		const ids = asIdList(list);
+		if (ids.length > 0) out[key] = ids;
+	}
+	return out;
+}
+
 function asIdList(value: unknown): string[] {
 	return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
@@ -277,6 +294,7 @@ function createPreferencesStore() {
 	let popularityRange = $state<PopularityRangeKey>(
 		POPULARITY_RANGES.includes(local.popularityRange) ? local.popularityRange : LOCAL_DEFAULTS.popularityRange,
 	);
+	let flexColumns = $state<Record<string, string[]>>(asColumnMap(local.flexColumns));
 
 	// ── Server payload mirrors (read-only via getters) ─────────────────────
 	let siteDefaults = $state<Partial<PreferenceValues>>({});
@@ -294,7 +312,7 @@ function createPreferencesStore() {
 		try {
 			localStorage.setItem(
 				LOCAL_STORAGE_KEY,
-				JSON.stringify({ mediaViewMode, sidebarCollapsed, pageSidebarCollapsed, pagesChunkSize, collapsedEditorCards, popularityRange }),
+				JSON.stringify({ mediaViewMode, sidebarCollapsed, pageSidebarCollapsed, pagesChunkSize, collapsedEditorCards, popularityRange, flexColumns }),
 			);
 		} catch {
 			/* quota / unavailable — fine */
@@ -510,6 +528,16 @@ function createPreferencesStore() {
 
 		get popularityRange() { return popularityRange; },
 		set popularityRange(v: PopularityRangeKey) { popularityRange = v; persistLocal(); },
+		/** A Flex list's chosen columns for `<username>:<type>`, or null for the directory's own. */
+		flexColumnsFor(key: string): string[] | null { return flexColumns[key] ?? null; },
+		/** Save (or, with null, forget) a Flex list's chosen columns. */
+		setFlexColumns(key: string, columns: string[] | null): void {
+			const next = { ...flexColumns };
+			if (columns && columns.length > 0) next[key] = [...columns];
+			else delete next[key];
+			flexColumns = next;
+			persistLocal();
+		},
 		isEditorCardCollapsed(id: string): boolean { return collapsedEditorCards.includes(id); },
 		toggleEditorCard(id: string): void {
 			collapsedEditorCards = collapsedEditorCards.includes(id)

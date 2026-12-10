@@ -18,6 +18,7 @@
 	import { uploadErrorMessage } from '$lib/utils/upload-error';
 	import { canWrite } from '$lib/utils/permissions';
 import { formReadonly } from '../readonly';
+	import { draftUploadName } from '$lib/utils/draft-upload';
 	import { Upload, X } from 'lucide-svelte';
 	import FieldHelp from '../FieldHelp.svelte';
 
@@ -247,6 +248,9 @@ import { formReadonly } from '../readonly';
 			fieldName: 'file',
 			headers: getAuthHeaders,
 			formData: true,
+			// A draft answers with its whole file list, so uploads go one at a time
+			// to tell which file in it is the one just sent.
+			...(mediaSource?.draft && !useBlueprintUpload ? { limit: 1 } : {}),
 			allowedMetaFields: [
 				...Object.keys(settingsMeta),
 				...(useBlueprintUpload ? ['destination', 'scope', 'field'] : []),
@@ -271,10 +275,20 @@ import { formReadonly } from '../readonly';
 		uppy.on('upload-success', (file, response) => {
 			if (!file) return;
 
+			// A create-screen draft may store the file under another name
+			// (`random_name`, `avoid_overwriting`): the field, its preview and a
+			// later delete all use the name the server gave it.
+			const draft = !useBlueprintUpload ? mediaSource?.draft : undefined;
+			let name = file.name;
+			if (draft) {
+				name = draftUploadName(file.name, response?.body, draft.taken);
+				draft.taken.add(name);
+			}
+
 			// For blueprint uploads the server returns the authoritative
 			// Grav-root-relative path; use it directly so deletes can round-
 			// trip. For page-media uploads, fall back to the heuristic path.
-			let path = buildPath(file.name);
+			let path = buildPath(name);
 			let url: string | undefined;
 			if (useBlueprintUpload) {
 				const body = response?.body as
@@ -287,14 +301,19 @@ import { formReadonly } from '../readonly';
 				if (saved?.url) url = saved.url;
 			}
 
+			// A draft's files have no servable URL yet: preview the picked file itself.
+			if (draft && file.data instanceof Blob) {
+				draft.previews.add(name, file.data);
+			}
+
 			// Protect this file from the async "auto-remove dangling entries"
 			// reconciliation until the media list refreshes (see uploadedNames).
-			uploadedNames.add(file.name);
+			uploadedNames.add(name);
 
 			const newEntry = {
 				key: path,
 				entry: {
-					name: file.name,
+					name,
 					type: file.type ?? 'application/octet-stream',
 					size: file.size ?? 0,
 					path,
@@ -375,6 +394,8 @@ import { formReadonly } from '../readonly';
 	// server-provided URL kept on the entry (destination/media:// uploads that
 	// never appear in the object media list).
 	function getEntryImageUrl(entry: FileEntry): string | null {
+		const local = mediaSource?.draft?.previews.get(entry.name);
+		if (local && isImageEntry(entry)) return local;
 		const item = findMediaItem(entry.name);
 		if (item && item.type.startsWith('image/')) return getThumbnailUrl(item);
 		if (!isImageEntry(entry)) return null;
@@ -439,6 +460,14 @@ import { formReadonly } from '../readonly';
 		// the page itself and don't queue for deletion.
 		if (useBlueprintUpload && removedPath) {
 			pendingDeletes.add(removedPath);
+		}
+
+		// A create-screen draft: take the file out of the draft so it doesn't
+		// move to the new object, and free its browser preview.
+		if (mediaSource?.draft && removed && !useBlueprintUpload) {
+			mediaSource.draft.previews.revoke(removed.entry.name);
+			mediaSource.draft.taken.delete(removed.entry.name);
+			mediaSource.draft.removeFile(removed.entry.name);
 		}
 	}
 

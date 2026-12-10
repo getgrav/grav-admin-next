@@ -42,6 +42,19 @@ for (const base of ['/admin', '']) {
 		assert.equal(isActiveRoute(`${base}/plugin/shop-x`, orders, base, '?view=orders'), false);
 	});
 
+	// The Flex Objects collections item routes to /flex-objects, the parent of every directory's route.
+	test(`an exact link is active on its own path only (base "${base}")`, () => {
+		const collections = `${base}/flex-objects`;
+		assert.equal(isActiveRoute(`${base}/flex-objects`, collections, base, '', true), true);
+		assert.equal(isActiveRoute(`${base}/flex-objects/`, collections, base, '', true), true);
+		assert.equal(isActiveRoute(`${base}/flex-objects/books`, collections, base, '', true), false);
+		assert.equal(isActiveRoute(`${base}/flex-objects/books/new`, collections, base, '', true), false);
+		assert.equal(isActiveRoute(`${base}/flex-objects/books`, `${base}/flex-objects/books`, base, '', true), true);
+		// Without the flag the prefix match stays, and the directory item keeps it.
+		assert.equal(isActiveRoute(`${base}/flex-objects/books`, collections, base), true);
+		assert.equal(isActiveRoute(`${base}/flex-objects/books/new`, `${base}/flex-objects/books`, base), true);
+	});
+
 	test(`the dashboard root only matches itself (base "${base}")`, () => {
 		assert.equal(isActiveRoute(`${base}/`, `${base}/`, base), true);
 		assert.equal(isActiveRoute(base || '/', `${base}/`, base), true);

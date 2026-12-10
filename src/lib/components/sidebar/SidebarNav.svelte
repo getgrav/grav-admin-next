@@ -312,8 +312,8 @@
 		if (e.key === 'Escape' && !dragId) cancel();
 	}
 
-	function isActive(href: string): boolean {
-		return isActiveRoute(page.url.pathname, href, base, page.url.search);
+	function isActive(href: string, exact = false): boolean {
+		return isActiveRoute(page.url.pathname, href, base, page.url.search, exact);
 	}
 
 	// A plugin page moves between its own screens by changing the `#` part,
@@ -397,7 +397,7 @@
 					{@const subItems = collapsed ? [] : shownChildren(entry)}
 					{@const open = subItems.length > 0 && prefs.isSidebarGroupOpen(id)}
 					<!-- The item itself stays plain while one of its own shortcuts, on show, is the active one. -->
-					{@const active = isActive(href) && !(open && subItems.some((c) => isChildActive(c.route)))}
+					{@const active = isActive(href, entry.item.exact) && !(open && subItems.some((c) => isChildActive(c.route)))}
 					<li>
 						<div class="flex items-center gap-0.5">
 							<a {href} class="{linkClass} min-w-0 flex-1 {active ? activeClass : idleClass}"

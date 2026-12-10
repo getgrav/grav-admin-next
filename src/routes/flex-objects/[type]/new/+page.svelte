@@ -5,12 +5,19 @@
 	import { base } from '$app/paths';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
+	import { sidebarStore } from '$lib/stores/sidebar.svelte';
 	import {
-		getDirectories,
+		getDirectoryMetadata,
 		createObject,
+		deleteDraftMedia,
 		getFlexBlueprint,
 		type FlexDirectoryInfo,
 	} from '$lib/api/endpoints/flexObjects';
+	import type { MediaItem } from '$lib/api/endpoints/media';
+	import type { MediaSource, PageMediaContext } from '$lib/components/media/types';
+	import { newDraftId } from '$lib/utils/draft-id';
+	import { LocalPreviews } from '$lib/utils/local-previews';
+	import { onDestroy, setContext } from 'svelte';
 	import type { BlueprintSchema, BlueprintField } from '$lib/api/endpoints/blueprints';
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
@@ -20,6 +27,8 @@
 	import { toast } from 'svelte-sonner';
 	import { Loader2, Save, Plus } from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
+	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
+	import { applyPrefill, findFormField, forwardRelationFor, normalizeRelations, parsePrefill } from '$lib/utils/flex-relations';
 
 	const type = $derived(page.params.type ?? '');
 
@@ -32,14 +41,73 @@
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
 
+	// Relation fields pick their target from the directory's metadata (Flex Objects 2.0).
+	const relations = $derived(normalizeRelations(directory?.relations));
+	const metaFields = $derived(Array.isArray(directory?.fields) ? directory.fields : null);
+	setFlexRelationContext(() => ({ relations, fields: metaFields, related: null }));
+
+	/**
+	 * Draft media (Flex Objects 2.0): when the directory keeps media per
+	 * object, file fields upload into a draft folder named by this id before
+	 * the object exists, and the create request hands the id over so the
+	 * server moves the files into the new object's folder. A 1.4.x server
+	 * sends no `media` metadata, so nothing changes there.
+	 */
+	let draftId = $state(newDraftId());
+	const usesDraft = $derived(directory?.media?.per_object === true);
+	const draftBase = $derived(usesDraft ? `flex-objects/${type}/drafts/${draftId}` : null);
+
+	/** Browser previews of the files uploaded into the draft (its server URLs aren't served). */
+	const previews = new LocalPreviews();
+	onDestroy(() => previews.revokeAll());
+	/** Names the draft's files were stored under (the server may rename an upload). */
+	let draftTaken = new Set<string>();
+
+	/** A file removed from a field before the first save leaves the draft, so it isn't moved to the new object. */
+	function removeDraftFile(filename: string) {
+		if (!draftBase) return;
+		deleteDraftMedia(type, draftId, filename).catch((err) => console.warn('[flex-objects] Failed to remove draft file:', err));
+	}
+
+	setContext('mediaSource', (): MediaSource => ({
+		apiBase: draftBase,
+		invalidationKeys: [],
+		draft: draftBase ? { previews, taken: draftTaken, removeFile: removeDraftFile } : undefined,
+	}));
+
+	/** Start over with an empty draft folder: a first visit, or after a create with Create & Add Another. */
+	function startDraft() {
+		previews.revokeAll();
+		draftTaken = new Set();
+		draftId = newDraftId();
+		draftMediaItems = [];
+	}
+
+	// Shared media list so file fields can show thumbnails of draft uploads.
+	let draftMediaItems = $state<MediaItem[]>([]);
+	setContext('pageMediaItems', {
+		get items() { return draftMediaItems; },
+		update(items: MediaItem[]) { draftMediaItems = items; },
+	} satisfies PageMediaContext);
+
 	// Read save-redirect from the custom field value
 	const afterSave = $derived((configData._post_entries_save as string) || 'edit');
 
-	/** Blueprint defaults, with the user's remembered After Save choice layered on. */
+	/**
+	 * Blueprint defaults, with the user's remembered After Save choice layered
+	 * on, and the values a `prefill[field]=…` link names (the Add button of a
+	 * related items panel starts a book with its author set). Only fields of
+	 * this form are filled; Create & Add Another fills them again.
+	 */
 	function seedForm(fields: BlueprintField[]): Record<string, unknown> {
 		const data = extractDefaults(fields);
 		if (prefs.flexAfterSave) data._post_entries_save = prefs.flexAfterSave;
-		return data;
+		return applyPrefill(data, parsePrefill(page.url.searchParams), (name) => {
+			const field = findFormField(fields, name);
+			if (!field) return null;
+			const relation = forwardRelationFor(name, relations, metaFields);
+			return { multiple: field.multiple === true || relation?.multiple === true };
+		});
 	}
 
 	// Title for the create screen, from the directory's edit.title.template.
@@ -107,16 +175,17 @@
 		loading = true;
 		error = '';
 		try {
-			const [blueprintResult, dirs] = await Promise.all([
+			const [blueprintResult, meta] = await Promise.all([
 				getFlexBlueprint(type),
-				getDirectories().catch(() => [] as FlexDirectoryInfo[]),
+				getDirectoryMetadata(type).catch(() => null),
 			]);
 
 			blueprint = blueprintResult;
-			directory = dirs.find((d) => d.type === type) ?? null;
+			directory = meta;
 			configData = seedForm(blueprintResult.fields);
+			startDraft();
 		} catch {
-			error = `Failed to load blueprint for '${type}'.`;
+			error = i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.FAILED_TO_LOAD_BLUEPRINT', { type });
 		} finally {
 			loading = false;
 		}
@@ -168,17 +237,26 @@
 		try {
 			// Strip UI-only fields before sending to API
 			const { _post_entries_save, ...saveData } = configData;
-			const result = await createObject(type, saveData);
+			if (draftBase) saveData._draft = draftId;
+			const { object: created, mediaFailed } = await createObject(type, saveData);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.OBJECT_CREATED'));
+			// The object exists, but its draft files stayed in the draft.
+			if (mediaFailed.length > 0) {
+				toast.warning(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.MEDIA_NOT_MOVED', { count: mediaFailed.length, files: mediaFailed.join(', ') }), { duration: 15000 });
+			}
+			// A 1.4.x create only answers with the `list` tag, so refresh the sidebar count here.
+			// The items carry the count; a 2.0 server also has a live badge that overrides it.
+			void sidebarStore.load().then(() => sidebarStore.fetchBadges());
 
 			if (afterSave === 'create-new') {
-				// Reset form for another new item
+				// Reset form for another new item, with a fresh draft folder
 				configData = blueprint ? seedForm(blueprint.fields) : {};
+				startDraft();
 			} else if (afterSave === 'list') {
 				goto(`${base}/flex-objects/${type}`);
 			} else {
 				// 'edit' — go to edit page
-				goto(`${base}/flex-objects/${type}/${result.key}`);
+				goto(`${base}/flex-objects/${type}/${created.key}`);
 			}
 		} catch (err: unknown) {
 			const message =
@@ -271,12 +349,15 @@
 	{:else if blueprint}
 		<div class="flex-1 overflow-y-auto">
 			<div class="space-y-6 px-6 py-6">
-				<BlueprintForm
-					fields={blueprint.fields}
-					data={configData}
-					onchange={handleBlueprintChange}
-					errors={validationErrors}
-				/>
+				<!-- A new draft remounts the form: the file fields' uploaders are set up once, for one draft. -->
+				{#key draftId}
+					<BlueprintForm
+						fields={blueprint.fields}
+						data={configData}
+						onchange={handleBlueprintChange}
+						errors={validationErrors}
+					/>
+				{/key}
 			</div>
 		</div>
 	{/if}

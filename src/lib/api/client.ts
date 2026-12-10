@@ -171,6 +171,15 @@ async function readJsonBody(response: Response, method: string, path: string): P
  */
 export function expectArray<T>(value: unknown, method: string, path: string): T[] {
 	if (Array.isArray(value)) return value as T[];
+	throw unexpectedResponse(value, method, path, 'a list');
+}
+
+/**
+ * The error for a reply an endpoint can't read (`expected` says what it
+ * wanted, as "a list"). Logs what arrived; the error says so in the admin's
+ * language.
+ */
+export function unexpectedResponse(value: unknown, method: string, path: string, expected: string): ApiRequestError {
 	let preview = '';
 	try {
 		preview = (JSON.stringify(value) ?? '').slice(0, BODY_SNIPPET_CHARS);
@@ -178,10 +187,10 @@ export function expectArray<T>(value: unknown, method: string, path: string): T[
 		/* not serializable; the type below is enough */
 	}
 	console.error(
-		`[api] ${method} ${path} returned ${value === null ? 'null' : typeof value} where a list was expected.`,
+		`[api] ${method} ${path} returned ${value === null ? 'null' : typeof value} where ${expected} was expected.`,
 		preview
 	);
-	throw new ApiRequestError(
+	return new ApiRequestError(
 		{
 			status: 200,
 			title: i18n.t('ADMIN_NEXT.API_CLIENT.UNEXPECTED_RESPONSE_TITLE'),
@@ -916,6 +925,15 @@ class ApiClient {
 		// previous one is still on its way, and must not get that one's answer.
 		// Last, so clearShortCache() can still match keys by path prefix.
 		return `${path}${query ? `?${query}` : ''}|${env}|${who}|${this.baseUrl}`;
+	}
+
+	/**
+	 * Who and where answers come from (environment, account, server), for
+	 * caches kept outside this client: an answer kept for one account or
+	 * server is not reused for another.
+	 */
+	cacheScope(): string {
+		return this.requestKey('', undefined, false);
 	}
 
 	async get<T>(path: string, params?: Record<string, string>): Promise<T> {

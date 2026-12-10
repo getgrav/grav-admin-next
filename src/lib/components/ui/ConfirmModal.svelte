@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { AlertTriangle } from 'lucide-svelte';
+	import { AlertTriangle, Trash2 } from 'lucide-svelte';
 	import { portal } from '$lib/utils/portal';
+	import { isTopModal, trapTab } from '$lib/utils/modal-stack';
 
 	interface Props {
 		open: boolean;
@@ -11,7 +12,11 @@
 		items?: string[];
 		confirmLabel?: string;
 		cancelLabel?: string;
-		variant?: 'destructive' | 'default';
+		/** `trash`: a reversible removal, with a trash icon and the confirm button focused. */
+		variant?: 'destructive' | 'default' | 'trash';
+		/** A second, quieter answer at the start of the button row (e.g. "Delete permanently"). */
+		secondaryLabel?: string;
+		onsecondary?: () => void;
 		onconfirm: () => void;
 		oncancel: () => void;
 	}
@@ -24,6 +29,8 @@
 		confirmLabel = i18n.t('ADMIN_NEXT.CONFIRM'),
 		cancelLabel = i18n.t('ADMIN_NEXT.CANCEL'),
 		variant = 'default',
+		secondaryLabel,
+		onsecondary,
 		onconfirm,
 		oncancel,
 	}: Props = $props();
@@ -49,28 +56,16 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
+		// Another dialog opened over this one answers the keys itself.
+		if (!dialogEl || !isTopModal(dialogEl)) return;
 		if (e.key === 'Escape') {
+			// Handled here: a sheet underneath must not close too.
+			e.preventDefault();
 			oncancel();
 			return;
 		}
 		// Keep Tab inside the dialog rather than wandering off into the page behind it.
-		if (e.key === 'Tab' && dialogEl) {
-			const buttons = Array.from(dialogEl.querySelectorAll<HTMLElement>('button:not([disabled])'));
-			if (buttons.length === 0) return;
-			const first = buttons[0];
-			const last = buttons[buttons.length - 1];
-			const active = document.activeElement as HTMLElement | null;
-			if (!active || !dialogEl.contains(active)) {
-				e.preventDefault();
-				first.focus();
-			} else if (e.shiftKey && active === first) {
-				e.preventDefault();
-				last.focus();
-			} else if (!e.shiftKey && active === last) {
-				e.preventDefault();
-				first.focus();
-			}
-		}
+		trapTab(e, dialogEl);
 	}
 </script>
 
@@ -96,6 +91,10 @@
 					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-destructive/10">
 						<AlertTriangle size={20} class="text-destructive" />
 					</div>
+				{:else if variant === 'trash'}
+					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted">
+						<Trash2 size={18} class="text-muted-foreground" />
+					</div>
 				{/if}
 				<div class="min-w-0 flex-1">
 					<h3 class="text-base font-semibold text-foreground">{title}</h3>
@@ -112,7 +111,18 @@
 					{/if}
 				</div>
 			</div>
-			<div class="mt-5 flex justify-end gap-2">
+			<div class="mt-5 flex flex-wrap justify-end gap-2">
+				{#if secondaryLabel && onsecondary}
+					<Button
+						variant="ghost"
+						size="sm"
+						class="me-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
+						onclick={onsecondary}
+						data-confirm-secondary
+					>
+						{secondaryLabel}
+					</Button>
+				{/if}
 				<Button variant="outline" size="sm" onclick={oncancel} data-confirm-cancel>
 					{cancelLabel}
 				</Button>

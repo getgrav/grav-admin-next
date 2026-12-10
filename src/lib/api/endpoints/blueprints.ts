@@ -128,6 +128,10 @@ export interface BlueprintField {
 	 * #RRGGBB hex (matches Grav's classic colorpicker convention). Defaults
 	 * to true so the slider is shown and 8-digit #RRGGBBAA may be emitted. */
 	alpha?: boolean;
+	/** relation: the target Flex directory type (Flex Objects 2.0 relations). */
+	to?: string;
+	/** relation: what deleting the target does to this field: restrict, nullify or cascade. */
+	on_delete?: string;
 }
 
 /** An icon set for the iconpicker field, in the order its owner listed the icons. */

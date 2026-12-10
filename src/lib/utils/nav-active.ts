@@ -7,16 +7,21 @@
  * `href` must also be present in `search` with the same values, so links to
  * one plugin page that differ only by `?view=` light up one at a time
  * (admin2#196). The admin root (`base`) only matches itself, otherwise the
- * Dashboard link would be active on every page.
+ * Dashboard link would be active on every page. With `exact` a link behaves
+ * the same way: it is active on its own path only, for an item that sits above
+ * others (the Flex Objects collections page above its directories).
  *
  * Pure (takes `base` instead of importing `$app/paths`) so it can be unit tested.
  */
-export function isActiveRoute(pathname: string, href: string, base: string, search = ''): boolean {
+export function isActiveRoute(pathname: string, href: string, base: string, search = '', exact = false): boolean {
 	const target = trimPath(href);
 	const path = trimPath(pathname);
-	if (target === trimPath(base)) return path === target;
+	if (exact || target === trimPath(base)) return path === target && sameQuery(href, search);
 	if (path !== target && !path.startsWith(target + '/')) return false;
+	return sameQuery(href, search);
+}
 
+function sameQuery(href: string, search: string): boolean {
 	const want = new URLSearchParams(href.split('#')[0].split('?')[1] ?? '');
 	const have = new URLSearchParams(search);
 	for (const [key, value] of want) {

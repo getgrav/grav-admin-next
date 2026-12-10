@@ -16,11 +16,6 @@
  */
 export const FLEX_MEDIA_TYPES = new Set(['file', 'avatar', 'pagemedia', 'filepicker', 'pagemediaselect']);
 
-/** Whether a cell value is an absolute http(s) link. Anything else is shown as text. */
-export function isUrlValue(val: unknown): boolean {
-	return typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'));
-}
-
 /** Characters a summarized cell shows before it is cut off with an ellipsis. */
 const MAX_LENGTH = 120;
 
@@ -106,4 +101,86 @@ function stringify(value: unknown, opts: SummarizeOptions, depth: number): strin
 		})
 		.filter((part) => part !== '')
 		.join(ITEM_SEPARATOR);
+}
+
+/** Field types whose list cells show a formatted date. */
+export const FLEX_DATE_TYPES = new Set(['date', 'datetime', 'datetime-local']);
+
+/** Parse a stored date value: unix seconds, unix milliseconds or a date string. */
+export function toCellDate(val: unknown): Date | null {
+	let ms: number | null = null;
+	if (typeof val === 'number') {
+		ms = val < 1e11 ? val * 1000 : val;
+	} else if (typeof val === 'string') {
+		const trimmed = val.trim();
+		if (trimmed === '') return null;
+		if (/^\d+$/.test(trimmed)) {
+			const n = Number(trimmed);
+			ms = n < 1e11 ? n * 1000 : n;
+		} else if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+			// A date-only value is a calendar day, not UTC midnight: read it in local time so
+			// it doesn't show as the day before west of UTC.
+			const [y, m, d] = trimmed.split('-').map(Number);
+			ms = new Date(y, m - 1, d).getTime();
+		} else {
+			const parsed = Date.parse(trimmed);
+			if (Number.isNaN(parsed)) return null;
+			ms = parsed;
+		}
+	}
+	if (ms === null) return null;
+	const d = new Date(ms);
+	return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Format a date/datetime list cell. Empty stays empty; unparseable falls back to the raw value. */
+export function formatDateCell(val: unknown, withTime: boolean): string {
+	if (val === null || val === undefined || val === '') return '';
+	const d = toCellDate(val);
+	if (!d) return String(val);
+	const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month: '2-digit', day: '2-digit' };
+	if (withTime) {
+		opts.hour = '2-digit';
+		opts.minute = '2-digit';
+		opts.hour12 = false;
+	}
+	return d.toLocaleString(undefined, opts);
+}
+
+/** Whether a cell value is an absolute http(s) link. */
+export function isUrlValue(val: unknown): boolean {
+	return typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'));
+}
+
+/** A column of a Flex list table. */
+export interface FlexColumn {
+	name: string;
+	label: string;
+	type: string;
+	width?: number;
+	link?: string;
+	/** value→label map for select/checkbox/radio columns. */
+	options?: Record<string, string>;
+	sortable?: boolean;
+}
+
+/**
+ * Whether a stored toggle value reads as on. Grav keeps toggles without
+ * `validate.type: bool` as the strings '1' / '0', and '0' must read as off.
+ */
+export function isToggleOn(value: unknown): boolean {
+	if (typeof value === 'string') return !['', '0', 'false', 'off', 'no'].includes(value.trim().toLowerCase());
+	return !!value;
+}
+
+/** Read a column's value off a list row, following dots for nested fields. */
+export function cellValue(obj: Record<string, unknown>, name: string): unknown {
+	if (name in obj) return obj[name];
+	if (!name.includes('.')) return undefined;
+	let node: unknown = obj;
+	for (const part of name.split('.')) {
+		if (!node || typeof node !== 'object') return undefined;
+		node = (node as Record<string, unknown>)[part];
+	}
+	return node;
 }
