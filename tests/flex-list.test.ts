@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	activeFilters,
 	doctorLevels,
-	extrasSupported,
+	missingExtras,
 	listFieldsParam,
 	exportParams,
 	filtersToParams,
@@ -210,16 +210,39 @@ test('names the API would reject are not sent in fields=', () => {
 
 test('a server that ignored fields= is told by the extra columns missing from every row', () => {
 	const oldServer = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }];
-	assert.equal(extrasSupported(oldServer, ['price']), false);
+	assert.deepEqual(missingExtras(oldServer, ['price']), { names: ['price'], all: true });
+	assert.deepEqual(missingExtras(oldServer, ['price', 'stock']), { names: ['price', 'stock'], all: true });
 	const newServer = [{ key: 'a', title: 'A', price: null }, { key: 'b', title: 'B', price: 4 }];
-	assert.equal(extrasSupported(newServer, ['price']), true);
-	assert.equal(extrasSupported([{ key: 'a', address: { city: 'Oslo' } }], ['address.city']), true);
-	assert.equal(extrasSupported([{ key: 'a', title: 'A' }], ['address.city']), false);
+	assert.deepEqual(missingExtras(newServer, ['price']), { names: [], all: false });
+	assert.deepEqual(missingExtras([{ key: 'a', address: { city: 'Oslo' } }], ['address.city']), { names: [], all: false });
+	assert.deepEqual(missingExtras([{ key: 'a', title: 'A' }], ['address.city']), { names: ['address.city'], all: true });
+});
+
+test('one column the server dropped is named on its own', () => {
+	const rows = [{ key: 'a', title: 'A', price: 3 }, { key: 'b', title: 'B', price: null }];
+	assert.deepEqual(missingExtras(rows, ['price', 'code']), { names: ['code'], all: false });
 });
 
 test('nothing to check counts as supported', () => {
-	assert.equal(extrasSupported([], ['price']), true);
-	assert.equal(extrasSupported([{ key: 'a' }], []), true);
+	assert.deepEqual(missingExtras([], ['price']), { names: [], all: false });
+	assert.deepEqual(missingExtras([{ key: 'a' }], []), { names: [], all: false });
+});
+
+test('the server saying a column is selectable decides, whatever the type', () => {
+	assert.equal(isColumnCandidate({ type: 'text', selectable: false }), false);
+	assert.equal(isColumnCandidate({ type: 'text', selectable: false }, true), false);
+	assert.equal(isColumnCandidate({ type: 'markdown', selectable: true }), true);
+	assert.equal(isColumnCandidate({ type: 'password', selectable: true }, false), true);
+	// A list column stays whatever the flag says.
+	assert.equal(isColumnCandidate({ type: 'text', list: true, selectable: false }), true);
+});
+
+test('without a selectable flag the type rule applies, and a user who can only list gets nothing extra', () => {
+	assert.equal(isColumnCandidate({ type: 'text' }, true), true);
+	assert.equal(isColumnCandidate({ type: 'text' }, undefined), true);
+	assert.equal(isColumnCandidate({ type: 'text' }, false), false);
+	assert.equal(isColumnCandidate({ type: 'text', list: true }, false), true);
+	assert.equal(isColumnCandidate({ type: 'markdown' }, true), false);
 });
 
 test('doctor notes are listed but not counted as problems', () => {

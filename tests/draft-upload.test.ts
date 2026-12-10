@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assignedDraftName, draftResponseNames, draftUploadName, draftUploadedNames } from '../src/lib/utils/draft-upload.ts';
+import { assignedDraftName, draftResponseNames, draftUploadName, draftUploadedNames, mediaFailedNames } from '../src/lib/utils/draft-upload.ts';
 
 test('an unchanged name is kept', () => {
 	assert.equal(assignedDraftName('photo.png', ['photo.png'], new Set()), 'photo.png');
@@ -64,4 +64,14 @@ test('meta.uploaded ignores anything that is not a list of names', () => {
 	assert.deepEqual(draftUploadedNames({ meta: { uploaded: 'a.png' } }), []);
 	assert.deepEqual(draftUploadedNames({ meta: { uploaded: ['a.png', 3, '', null] } }), ['a.png']);
 	assert.deepEqual(draftUploadedNames(null), []);
+});
+
+test('the files a create could not move come from meta.media_failed', () => {
+	assert.deepEqual(mediaFailedNames({ media_failed: ['a.png', 'b.pdf'] }), ['a.png', 'b.pdf']);
+	assert.deepEqual(mediaFailedNames({ media_failed: ['a.png', '', 3, null] }), ['a.png']);
+	assert.deepEqual(mediaFailedNames({ media_failed: [] }), []);
+	assert.deepEqual(mediaFailedNames({ media_failed: 'a.png' }), []);
+	assert.deepEqual(mediaFailedNames({}), []);
+	assert.deepEqual(mediaFailedNames(undefined), []);
+	assert.deepEqual(mediaFailedNames(null), []);
 });

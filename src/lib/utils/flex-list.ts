@@ -240,9 +240,18 @@ const NO_COLUMN_TYPES = new Set([
 	'value',
 ]);
 
-/** Whether the column chooser may offer a field that is not one of the directory's list columns. */
-export function isColumnCandidate(field: { type: string; list?: boolean }): boolean {
-	return !!field.list || !NO_COLUMN_TYPES.has(field.type);
+/**
+ * Whether the column chooser may offer a field that is not one of the
+ * directory's list columns. A server that says whether the user can pick the
+ * column (`selectable`) decides on its own. An older server sends nothing, so
+ * the type rule applies, and nothing extra is offered to a user who may not
+ * read the objects (`canRead === false`).
+ */
+export function isColumnCandidate(field: { type: string; list?: boolean; selectable?: boolean }, canRead?: boolean): boolean {
+	if (field.list) return true;
+	if (typeof field.selectable === 'boolean') return field.selectable;
+	if (canRead === false) return false;
+	return !NO_COLUMN_TYPES.has(field.type);
 }
 
 /** Field types whose value is a single choice, so a bulk "Set" makes sense. */
@@ -318,13 +327,14 @@ export function settlePage(
 }
 
 /**
- * Whether the server honoured `fields=`. A 1.4.x server ignores it and sends
- * only the list columns, so none of the extra columns is in any row. With no
- * rows there is nothing to tell, which counts as supported.
+ * The extra columns that came back in no row, so the chooser can hide those
+ * and keep the rest. With no rows there is nothing to tell. When none of the
+ * requested columns came back, `all` is true: an older server ignores `fields=`.
  */
-export function extrasSupported(rows: Record<string, unknown>[], extras: string[]): boolean {
-	if (rows.length === 0 || extras.length === 0) return true;
-	return rows.some((row) => extras.some((name) => hasField(row, name)));
+export function missingExtras(rows: Record<string, unknown>[], extras: string[]): { names: string[]; all: boolean } {
+	if (rows.length === 0 || extras.length === 0) return { names: [], all: false };
+	const names = extras.filter((name) => !rows.some((row) => hasField(row, name)));
+	return { names, all: names.length === extras.length };
 }
 
 /** What the doctor found, by level. Notes (`info`) are listed but never counted as problems. */

@@ -50,6 +50,13 @@ export function draftUploadedNames(body: unknown): string[] {
 	return uploaded.filter((name): name is string => typeof name === 'string' && name !== '');
 }
 
+/** The draft files a create couldn't move to the new object (`meta.media_failed` of the create response), if it names any. */
+export function mediaFailedNames(meta: unknown): string[] {
+	const failed = (meta as { media_failed?: unknown } | null | undefined)?.media_failed;
+	if (!Array.isArray(failed)) return [];
+	return failed.filter((name): name is string => typeof name === 'string' && name !== '');
+}
+
 /**
  * The name a draft upload was stored under, from its response body: the server's
  * `meta.uploaded` when it sends one, else a guess from the draft's file list.

@@ -221,8 +221,12 @@
 			// Strip UI-only fields before sending to API
 			const { _post_entries_save, ...saveData } = configData;
 			if (draftBase) saveData._draft = draftId;
-			const result = await createObject(type, saveData);
+			const { object: created, mediaFailed } = await createObject(type, saveData);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.OBJECT_CREATED'));
+			// The object exists, but its draft files stayed in the draft.
+			if (mediaFailed.length > 0) {
+				toast.warning(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.MEDIA_NOT_MOVED', { count: mediaFailed.length, files: mediaFailed.join(', ') }), { duration: 15000 });
+			}
 			// A 1.4.x create only answers with the `list` tag, so refresh the sidebar count here.
 			// The items carry the count; a 2.0 server also has a live badge that overrides it.
 			void sidebarStore.load().then(() => sidebarStore.fetchBadges());
@@ -235,7 +239,7 @@
 				goto(`${base}/flex-objects/${type}`);
 			} else {
 				// 'edit' — go to edit page
-				goto(`${base}/flex-objects/${type}/${result.key}`);
+				goto(`${base}/flex-objects/${type}/${created.key}`);
 			}
 		} catch (err: unknown) {
 			const message =

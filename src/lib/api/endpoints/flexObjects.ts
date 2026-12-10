@@ -2,6 +2,7 @@ import { api, ApiRequestError } from '../client';
 import { extractEtag } from '$lib/utils/etag';
 import type { BlueprintSchema } from './blueprints';
 import type { FlexFilterKind } from '$lib/utils/flex-list';
+import { mediaFailedNames } from '$lib/utils/draft-upload';
 
 // --- Directory config types ---
 
@@ -42,6 +43,8 @@ export interface FlexFieldInfo {
 	filter: FlexFilterKind | null;
 	/** Whether the field is one of the directory's configured list columns. */
 	list: boolean;
+	/** Whether the current user may pick this field as a list column; absent on servers that don't say. */
+	selectable?: boolean;
 	sortable: boolean;
 	/** Holds several values (multi-select, checkboxes); not in the 2.0 contract, honoured when sent. */
 	multiple?: boolean;
@@ -291,11 +294,17 @@ export async function getObject(
 	};
 }
 
+/**
+ * Create an object. `mediaFailed` lists draft files the server couldn't move to
+ * the new object (the object is still created and the draft kept); it is empty
+ * on servers that don't report it.
+ */
 export async function createObject(
 	type: string,
 	data: Record<string, unknown>,
-): Promise<FlexObject> {
-	return api.post<FlexObject>(`/flex-objects/${type}`, data);
+): Promise<{ object: FlexObject; mediaFailed: string[] }> {
+	const result = await api.requestRaw<FlexObject>('POST', `/flex-objects/${type}`, { body: data });
+	return { object: result.data, mediaFailed: mediaFailedNames(result.meta) };
 }
 
 export async function updateObject(

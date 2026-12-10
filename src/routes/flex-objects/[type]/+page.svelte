@@ -34,7 +34,7 @@
 		exportParams,
 		filtersToParams,
 		doctorLevels,
-		extrasSupported,
+		missingExtras,
 		isBulkSettable,
 		isColumnCandidate,
 		listFieldsParam,
@@ -171,13 +171,15 @@
 	 * would stay empty.
 	 */
 	let extrasMissing = $state(false);
+	/** Extra columns the server dropped from its answer, hidden one by one so the others stay. */
+	let unsupportedExtras = $state<string[]>([]);
 
 	/** Other fields the column chooser offers: any field that reads as a value (not media, editors, lists or secrets). */
 	const extraColumns = $derived.by<FlexColumn[]>(() => {
 		if (extrasMissing || !fields) return [];
 		const listNames = new Set(listColumns.map((c) => c.name));
 		return fields
-			.filter((f) => !listNames.has(f.name) && isColumnCandidate(f))
+			.filter((f) => !listNames.has(f.name) && !unsupportedExtras.includes(f.name) && isColumnCandidate(f, directory?.can?.read))
 			.map((f) => ({ name: f.name, label: f.label, type: f.type, options: f.options, sortable: f.sortable }));
 	});
 
@@ -283,6 +285,7 @@
 		selected = [];
 		openDetailKey = null;
 		extrasMissing = false;
+		unsupportedExtras = [];
 		const requested = type;
 		try {
 			const meta = await getDirectoryMetadata(requested);
@@ -329,7 +332,15 @@
 			currentPage = settled.page;
 			if (settled.reloadAt !== null) return loadObjects();
 			data = result;
-			if (fieldsParam && !extrasSupported(result.objects, extraVisible)) extrasMissing = true;
+			if (fieldsParam) {
+				const missing = missingExtras(result.objects, extraVisible);
+				if (missing.names.length > 0) {
+					// A server that says which columns can be picked drops single ones; one that
+					// brought none of them back ignores `fields=` altogether (1.4.x).
+					if (missing.all && !(fields ?? []).some((f) => typeof f.selectable === 'boolean')) extrasMissing = true;
+					else unsupportedExtras = [...new Set([...unsupportedExtras, ...missing.names])];
+				}
+			}
 			syncUrl();
 		} catch {
 			if (seq !== loadSeq || requested !== type) return;
