@@ -17,7 +17,7 @@
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import FlexCellValue from '$lib/components/flex-objects/FlexCellValue.svelte';
 	import FlexMediaCell from '$lib/components/flex-objects/FlexMediaCell.svelte';
-	import { FLEX_MEDIA_TYPES, isScalarArray } from '$lib/utils/flex-cell';
+	import { FLEX_MEDIA_TYPES, isScalarArray, isUrlValue } from '$lib/utils/flex-cell';
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -182,10 +182,6 @@
 		return d.toLocaleString(undefined, opts);
 	}
 
-	function isUrl(val: unknown): boolean {
-		return typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'));
-	}
-
 	function fallback(key: string, text: string, params?: Record<string, string | number | boolean | Date | null | undefined>): string {
 		return i18n.has(key) ? i18n.t(key, params) : text;
 	}
@@ -310,8 +306,8 @@
 										</div>
 									{:else if col.options}
 										<FlexCellValue value={obj[col.name]} options={col.options} />
-									{:else if col.type === 'url' || isUrl(obj[col.name])}
-										{@const url = String(obj[col.name] ?? '')}
+									{:else if isUrlValue(obj[col.name])}
+										{@const url = String(obj[col.name])}
 										{#if url}
 											<a
 												href={url}

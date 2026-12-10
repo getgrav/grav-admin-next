@@ -16,6 +16,11 @@
  */
 export const FLEX_MEDIA_TYPES = new Set(['file', 'avatar', 'pagemedia', 'filepicker', 'pagemediaselect']);
 
+/** Whether a cell value is an absolute http(s) link. Anything else is shown as text. */
+export function isUrlValue(val: unknown): boolean {
+	return typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'));
+}
+
 /** Characters a summarized cell shows before it is cut off with an ellipsis. */
 const MAX_LENGTH = 120;
 
