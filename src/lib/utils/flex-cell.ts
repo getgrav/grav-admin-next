@@ -117,6 +117,11 @@ export function toCellDate(val: unknown): Date | null {
 		if (/^\d+$/.test(trimmed)) {
 			const n = Number(trimmed);
 			ms = n < 1e11 ? n * 1000 : n;
+		} else if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+			// A date-only value is a calendar day, not UTC midnight: read it in local time so
+			// it doesn't show as the day before west of UTC.
+			const [y, m, d] = trimmed.split('-').map(Number);
+			ms = new Date(y, m - 1, d).getTime();
 		} else {
 			const parsed = Date.parse(trimmed);
 			if (Number.isNaN(parsed)) return null;
