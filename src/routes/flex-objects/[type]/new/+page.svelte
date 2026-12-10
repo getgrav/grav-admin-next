@@ -5,6 +5,7 @@
 	import { base } from '$app/paths';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
+	import { sidebarStore } from '$lib/stores/sidebar.svelte';
 	import {
 		getDirectoryMetadata,
 		createObject,
@@ -200,6 +201,8 @@
 			if (draftBase) saveData._draft = draftId;
 			const result = await createObject(type, saveData);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.OBJECT_CREATED'));
+			// A create only answers with the `list` tag, so refresh the sidebar count here.
+			void sidebarStore.fetchBadges();
 
 			if (afterSave === 'create-new') {
 				// Reset form for another new item, with a fresh draft folder

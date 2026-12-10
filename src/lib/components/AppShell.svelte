@@ -193,6 +193,8 @@
 			invalidations.subscribe('users:*', onContentChange),
 			invalidations.subscribe('media:*', onContentChange),
 			invalidations.subscribe('config:*', reloadSidebarBadges),
+			// Flex Objects deletes (single or batch) change the sidebar counts.
+			invalidations.subscribe('flex-objects:*:delete', reloadSidebarBadges),
 		];
 		return () => {
 			for (const u of unsubs) u();
