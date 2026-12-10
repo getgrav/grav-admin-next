@@ -148,11 +148,14 @@
 			// never something authors want to surface in nav, and the
 			// numeric prefix would otherwise also alphabetize it among real
 			// pages. Authors can flip to Auto if they really do want it.
-			if (visible !== 'no') visible = 'no';
+			// Untracked: reading `visible` here made this effect depend on it,
+			// so every click on Auto re-ran it and snapped back to None
+			// (admin2#239). Only a change of `kind` resets the default.
+			untrack(() => { if (visible !== 'no') visible = 'no'; });
 		} else {
 			loadPageTypes(kind === 'module');
 			// Module: drop the unsupported 'yes' option.
-			if (kind === 'module' && visible === 'yes') visible = 'auto';
+			untrack(() => { if (kind === 'module' && visible === 'yes') visible = 'auto'; });
 		}
 		// Switching to a module (the kind can change without a reload) drops
 		// the root as its parent.
@@ -490,7 +493,8 @@
 				: kind === 'module'
 					? 'ADMIN_NEXT.PAGES.NEW.MODULE_CREATED'
 					: 'ADMIN_NEXT.PAGES.NEW.PAGE_CREATED';
-			toast.success(i18n.t(successKey, { title }));
+			// Folders have no Title field; their string names the folder.
+			toast.success(i18n.t(successKey, { title: kind === 'folder' ? slug.trim() : title }));
 			if (kind === 'folder') {
 				goto(`${base}/pages`);
 			} else {
