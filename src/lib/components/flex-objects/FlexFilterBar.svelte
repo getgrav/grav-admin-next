@@ -197,6 +197,8 @@
 			{:else if field.filter === 'relation' && !field.options}
 				<!-- Relation: search the target directory and match any of the picked items. -->
 				{@const target = relationTarget(field)}
+				<!-- One picker per field: another field starts with nothing of this one's search. -->
+				{#key field.name}
 				<RelationPicker
 					to={target.to}
 					toTitle={target.title}
@@ -210,6 +212,7 @@
 					onlabels={(found) => onlabels?.(field.name, found)}
 					onchange={(values) => setFilter(field.name, { kind: 'relation', values })}
 				/>
+				{/key}
 			{:else if field.filter === 'select' || field.filter === 'relation'}
 				{#if Object.keys(field.options ?? {}).length > 8}
 					<input type="text" class={inputClass} placeholder={i18n.t('ADMIN_NEXT.SEARCH')} bind:value={optionQuery} />

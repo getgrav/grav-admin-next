@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { getDirectoryMetadataCached, getObjects } from '$lib/api/endpoints/flexObjects';
-	import { labelsFromRows, moveKey, visibleChips } from '$lib/utils/flex-relations';
+	import { isFixedOptions, labelsFromRows, moveKey, visibleChips } from '$lib/utils/flex-relations';
 	import { AlertTriangle, Loader2, X, ChevronDown, Lock } from 'lucide-svelte';
 
 	/**
@@ -71,7 +71,7 @@
 	const uid = $props.id();
 	const listboxId = `${uid}-listbox`;
 
-	const optionsMode = $derived(Array.isArray(options) && (options.length > 0 || !to));
+	const optionsMode = $derived(isFixedOptions(options));
 	const optionMap = $derived(new Map((options ?? []).map((o) => [String(o.value), o.label || String(o.value)])));
 
 	// ── May the user browse the target? ─────────────────────────────────
@@ -149,6 +149,27 @@
 	onDestroy(() => clearTimeout(searchTimer));
 
 	const PAGE = 20;
+
+	// A new target (the filter bar reuses one picker for every relation
+	// field): nothing learnt about the previous one carries over, and an answer
+	// still on its way for it is dropped.
+	let stateFor = untrack(() => to);
+	$effect.pre(() => {
+		const target = to;
+		if (target === stateFor) return;
+		stateFor = target;
+		untrack(() => {
+			learnt = {};
+			asked.clear();
+			searchSeq++;
+			clearTimeout(searchTimer);
+			results = [];
+			total = 0;
+			query = '';
+			highlighted = -1;
+			searching = false;
+		});
+	});
 
 	const optionResults = $derived.by(() => {
 		if (!optionsMode) return [];

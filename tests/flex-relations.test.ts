@@ -6,6 +6,7 @@ import {
 	blockersFromReferences,
 	forwardRelationFor,
 	humanizeField,
+	isFixedOptions,
 	labelsFromRows,
 	moveKey,
 	normalizeReferences,
@@ -316,4 +317,13 @@ test('findFormField walks containers but not list rows', () => {
 	assert.equal(findFormField(fields, 'book'), null);
 	assert.equal(findFormField(fields, 'main'), null);
 	assert.equal(findFormField(undefined, 'x'), null);
+});
+
+test('a relation field with an options list, even an empty one, picks from it and never searches Flex', () => {
+	// A site without user groups sends `options: []` on the account groups field (to: user-groups).
+	assert.equal(isFixedOptions([]), true);
+	assert.equal(isFixedOptions([{ value: 'editors', label: 'Editors' }]), true);
+	assert.equal(isFixedOptions(null), false);
+	assert.equal(isFixedOptions(undefined), false);
+	assert.equal(isFixedOptions({}), false);
 });

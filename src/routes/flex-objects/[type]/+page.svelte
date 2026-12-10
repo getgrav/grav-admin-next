@@ -164,8 +164,11 @@
 			const pending = filter.values.filter((k) => !known[k] && !askedLabels.has(`${name}:${k}`));
 			if (pending.length === 0) continue;
 			for (const k of pending) askedLabels.add(`${name}:${k}`);
+			const requested = type;
 			getObjects(to, { keys: pending, perPage: pending.length })
 				.then((page) => {
+					// Another directory meanwhile: its fields have other targets.
+					if (requested !== type) return;
 					const found = labelsFromRows(page.objects, pending);
 					const named: Record<string, string> = {};
 					for (const [k, v] of Object.entries(found)) if (v.label) named[k] = v.label;
@@ -322,6 +325,9 @@
 		openDetailKey = null;
 		extrasMissing = false;
 		unsupportedExtras = [];
+		// Relation filter labels belong to this directory's fields.
+		relationLabels = {};
+		askedLabels.clear();
 		const requested = type;
 		try {
 			const meta = await getDirectoryMetadata(requested);

@@ -151,6 +151,16 @@ export function moveKey(keys: string[], from: number, to: number): string[] {
 	return next;
 }
 
+/**
+ * Whether a relation picker chooses from fixed options (the account groups
+ * field) instead of searching the target directory: whenever the field
+ * carries an `options` list, even an empty one (a site without groups), so
+ * it never asks Flex Objects, which may not be installed.
+ */
+export function isFixedOptions(options: unknown): boolean {
+	return Array.isArray(options);
+}
+
 /** The chips to draw: the first `max`, and how many more there are. */
 export function visibleChips(keys: string[], max = 100): { shown: string[]; more: number } {
 	return keys.length > max ? { shown: keys.slice(0, max), more: keys.length - max } : { shown: keys, more: 0 };
