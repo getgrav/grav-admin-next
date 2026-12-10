@@ -1,7 +1,7 @@
 import { api } from '../client';
-import { auth } from '$lib/stores/auth.svelte';
 import { extractEtag } from '$lib/utils/etag';
 import type { BlueprintSchema } from './blueprints';
+import type { FlexFilterKind } from '$lib/utils/flex-list';
 
 // --- Directory config types ---
 
@@ -29,6 +29,52 @@ export interface FlexEditConfig {
 	title?: { template?: string };
 }
 
+/** How the Admin2 filter bar filters a field (Flex Objects 2.0). `null` = not filterable. */
+export type { FlexFilterKind };
+
+/** One data field of a directory, flattened in form order (Flex Objects 2.0 metadata). */
+export interface FlexFieldInfo {
+	/** Dotted name for nested fields, e.g. `address.city`. */
+	name: string;
+	label: string;
+	type: string;
+	options?: Record<string, string>;
+	filter: FlexFilterKind | null;
+	/** Whether the field is one of the directory's configured list columns. */
+	list: boolean;
+	sortable: boolean;
+	/** Holds several values (multi-select, checkboxes); not in the 2.0 contract, honoured when sent. */
+	multiple?: boolean;
+}
+
+/** What the signed-in user may do in a directory (Flex Objects 2.0). */
+export interface FlexCan {
+	list: boolean;
+	read: boolean;
+	create: boolean;
+	update: boolean;
+	delete: boolean;
+	export: boolean;
+}
+
+export interface FlexDoctorItem {
+	level: 'error' | 'warning';
+	message: string;
+	hint?: string;
+}
+
+/**
+ * Normalised export settings (Flex Objects 2.0). Older servers send the raw
+ * `admin.export` config instead, with no `formats` list.
+ */
+export interface FlexExportInfo {
+	enabled?: boolean;
+	formats?: FlexExportFormat[];
+	[key: string]: unknown;
+}
+
+export type FlexExportFormat = 'csv' | 'json' | 'yaml';
+
 export interface FlexDirectoryInfo {
 	type: string;
 	title: string;
@@ -41,8 +87,43 @@ export interface FlexDirectoryInfo {
 	field_types?: Record<string, string>;
 	/** Maps select/checkbox/radio list fields to their value→label option map, so cells can show labels instead of raw keys. */
 	field_options?: Record<string, Record<string, string>>;
-	export?: Record<string, unknown>;
+	export?: FlexExportInfo;
+	// --- Flex Objects 2.0 additions; absent on 1.4.x, so always feature-detect. ---
+	/** Every data field, flattened (metadata endpoint only). */
+	fields?: FlexFieldInfo[];
+	can?: FlexCan;
+	media?: { per_object: boolean };
+	/** Lint results: a list on the metadata endpoint (super admins only, else empty). */
+	doctor?: FlexDoctorItem[] | FlexDoctorCounts;
+	/** Object count (directory list only). */
+	count?: number;
+	/** Unix seconds of the newest change, or null (directory list only). */
+	updated?: number | null;
+	enabled?: boolean;
+	blueprint?: string;
 }
+
+export interface FlexDoctorCounts {
+	errors: number;
+	warnings: number;
+}
+
+/**
+ * A blueprint that is installed but not enabled, returned by
+ * `GET /flex-objects?include=available` to users who may edit the
+ * flex-objects plugin settings (Flex Objects 2.0).
+ */
+export interface FlexAvailableDirectory {
+	type: string;
+	title: string;
+	description?: string;
+	icon?: string;
+	blueprint: string;
+	enabled: false;
+}
+
+/** One row of the collections overview: an enabled directory or an available blueprint. */
+export type FlexOverviewEntry = FlexDirectoryInfo | FlexAvailableDirectory;
 
 export interface FlexDetailConfig {
 	enabled: boolean;
@@ -122,6 +203,15 @@ export async function getDirectories(): Promise<FlexDirectoryInfo[]> {
 	return api.get<FlexDirectoryInfo[]>('/flex-objects');
 }
 
+/**
+ * Enabled directories plus, for users who may change the flex-objects
+ * settings, the blueprints that are installed but switched off. A 1.4.x
+ * server ignores `include` and returns only the enabled ones.
+ */
+export async function getDirectoriesOverview(): Promise<FlexOverviewEntry[]> {
+	return api.get<FlexOverviewEntry[]>('/flex-objects', { include: 'available' });
+}
+
 export async function getDirectoryMetadata(type: string): Promise<FlexDirectoryInfo> {
 	return api.get<FlexDirectoryInfo>(`/flex-objects/${type}/metadata`);
 }
@@ -147,6 +237,8 @@ export async function getObjects(
 		sort?: string;
 		order?: 'asc' | 'desc';
 		filters?: Record<string, string | number | boolean | null | undefined>;
+		/** Ready-made `filters[...]` query params (Flex Objects 2.0 operators). */
+		filterParams?: Record<string, string>;
 	} = {},
 ): Promise<FlexObjectsPage> {
 	const params: Record<string, string> = {};
@@ -161,6 +253,7 @@ export async function getObjects(
 			params[`filters[${field}]`] = String(value);
 		}
 	}
+	if (options.filterParams) Object.assign(params, options.filterParams);
 
 	const body = await api.getFullBody<PaginatedFlexBody>(
 		`/flex-objects/${type}`,
@@ -227,17 +320,42 @@ export async function getFlexBlueprint(type: string): Promise<BlueprintSchema> {
 	return api.get<BlueprintSchema>(`/blueprints/flex-objects/${type}`);
 }
 
+export interface FlexBatchResult {
+	results: { key: string; ok: boolean; error?: string }[];
+	ok: number;
+	failed: number;
+}
+
 /**
- * Download export of all objects in a flex directory as YAML.
+ * Delete or update many objects in one request (Flex Objects 2.0). The server
+ * answers 200 even when some keys fail, with a result per key.
  */
-export async function exportObjects(type: string): Promise<{ blob: Blob; filename: string }> {
-	const headers: Record<string, string> = { Accept: 'application/x-yaml' };
-	if (auth.accessToken) headers['X-API-Token'] = auth.accessToken;
-	const response = await fetch(`${api.baseUrl}/flex-objects/${type}/export`, { headers });
-	if (!response.ok) throw new Error('Export failed');
-	const disposition = response.headers.get('content-disposition') ?? '';
+export async function batchObjects(
+	type: string,
+	action: 'delete' | 'update',
+	keys: string[],
+	data?: Record<string, unknown>,
+): Promise<FlexBatchResult> {
+	const body: Record<string, unknown> = { action, keys };
+	if (data) body.data = data;
+	return api.post<FlexBatchResult>(`/flex-objects/${type}/batch`, body);
+}
+
+/**
+ * Download an export of a flex directory. With no options this is the whole
+ * directory as YAML, which is all a 1.4.x server offers. On Flex Objects 2.0
+ * `params` carries the list's format, search, filters, sort and selected keys
+ * so the file matches what's on screen.
+ */
+export async function exportObjects(
+	type: string,
+	params: Record<string, string> = {},
+): Promise<{ blob: Blob; filename: string }> {
+	const query = new URLSearchParams(params).toString();
+	const { blob, headers } = await api.fetchBlob(`/flex-objects/${type}/export${query ? `?${query}` : ''}`);
+	const disposition = headers.get('content-disposition') ?? '';
 	const match = disposition.match(/filename="?([^"]+)"?/);
-	const filename = match?.[1] ?? `${type}-export.yaml`;
-	const blob = await response.blob();
+	const ext = params.format ?? 'yaml';
+	const filename = match?.[1] ?? `${type}-export.${ext}`;
 	return { blob, filename };
 }
