@@ -37,6 +37,8 @@
 
 	const value = $derived(cellValue(obj, col.name));
 	const linked = $derived(col.link === 'edit' && !!href);
+	// Only an absolute http(s) value becomes an external link below (isUrlValue):
+	// a stored `javascript:` or `data:` value, even in a `type: url` column, stays plain text.
 </script>
 
 {#if col.type === 'toggle'}
@@ -92,20 +94,18 @@
 	</div>
 {:else if col.options}
 	<FlexCellValue {value} options={col.options} />
-{:else if col.type === 'url' || isUrlValue(value)}
-	{@const url = String(value ?? '')}
-	{#if url}
-		<a
-			href={url}
-			target="_blank"
-			rel="noopener noreferrer"
-			class="inline-flex max-w-[200px] items-center gap-1 text-primary-text hover:underline"
-			onclick={(e) => e.stopPropagation()}
-		>
-			<ExternalLink size={12} class="shrink-0" />
-			<span class="truncate">{url.replace(/^https?:\/\//, '')}</span>
-		</a>
-	{/if}
+{:else if isUrlValue(value)}
+	{@const url = String(value)}
+	<a
+		href={url}
+		target="_blank"
+		rel="noopener noreferrer"
+		class="inline-flex max-w-[200px] items-center gap-1 text-primary-text hover:underline"
+		onclick={(e) => e.stopPropagation()}
+	>
+		<ExternalLink size={12} class="shrink-0" />
+		<span class="truncate">{url.replace(/^https?:\/\//, '')}</span>
+	</a>
 {:else}
 	<FlexCellValue {value} options={col.options} />
 {/if}
