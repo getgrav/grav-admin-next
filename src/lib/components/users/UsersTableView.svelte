@@ -7,9 +7,10 @@
 	import type { FlexDetailConfig } from '$lib/api/endpoints/flexObjects';
 	import { resolveAvatarUrl } from '$lib/utils/avatar';
 	import { auth } from '$lib/stores/auth.svelte';
-	import { Pencil, Trash2, Shield, ShieldCheck, ArrowUp, ArrowDown, Loader2, ChevronDown, ChevronRight } from 'lucide-svelte';
+	import { Pencil, Trash2, Shield, ShieldCheck, ArrowUp, ArrowDown, Loader2 } from 'lucide-svelte';
 	import { flattenAccess, isSuperAdmin, hasBackendAccess } from '$lib/utils/user-access';
 	import FlexDetailTable from '$lib/components/flex-objects/FlexDetailTable.svelte';
+	import FlexDetailToggle from '$lib/components/flex-objects/FlexDetailToggle.svelte';
 	import UserColumnCell from '$lib/components/users/UserColumnCell.svelte';
 
 	interface Props {
@@ -82,6 +83,7 @@
 	function iconClass(icon: string | undefined): string {
 		return faIconClass(icon) || 'fa-solid fa-list';
 	}
+
 </script>
 
 <div class="overflow-x-auto">
@@ -138,24 +140,7 @@
 					{#if detail?.enabled}
 						<td class="w-10 px-2 py-2 text-center" data-flex-detail-cell>
 							{#if localValue !== null}
-								<button
-									type="button"
-									class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-									aria-label={detail.label ?? detail.title ?? detail.relation.type}
-									title={detail.label ?? detail.title ?? detail.relation.type}
-									onclick={() => toggleDetail(user.username)}
-								>
-									<span class="relative inline-flex h-4 w-4 items-center justify-center">
-										<i class="{iconClass(detail.icon)} text-[0.8125rem]"></i>
-										<span class="absolute -bottom-1 -end-1 rounded-full bg-background">
-											{#if openDetailUsername === user.username}
-												<ChevronDown size={9} />
-											{:else}
-												<ChevronRight size={9} class="flip-rtl" />
-											{/if}
-										</span>
-									</span>
-								</button>
+								<FlexDetailToggle {detail} open={openDetailUsername === user.username} ontoggle={() => toggleDetail(user.username)} />
 							{/if}
 						</td>
 					{/if}

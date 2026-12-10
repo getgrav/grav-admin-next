@@ -15,16 +15,12 @@
 	import { linkClick } from '$lib/utils/navLink';
 	import { toast } from 'svelte-sonner';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
-	import FlexCellValue from '$lib/components/flex-objects/FlexCellValue.svelte';
-	import FlexMediaCell from '$lib/components/flex-objects/FlexMediaCell.svelte';
-	import { FLEX_MEDIA_TYPES, isScalarArray } from '$lib/utils/flex-cell';
+	import FlexListCell from '$lib/components/flex-objects/FlexListCell.svelte';
+	import type { FlexColumn } from '$lib/utils/flex-cell';
 	import {
 		ArrowDown,
 		ArrowUp,
 		ArrowUpDown,
-		CircleCheck,
-		CircleX,
-		ExternalLink,
 		Loader2,
 		Pencil,
 		Trash2,
@@ -35,18 +31,8 @@
 		localValue: string | number | boolean;
 	}
 
-	type DetailColumn = {
-		name: string;
-		label: string;
-		type: string;
-		width?: number;
-		link?: string;
-		options?: Record<string, string>;
-	};
 
 	let { detail, localValue }: Props = $props();
-
-	const DATE_TYPES = new Set(['date', 'datetime', 'datetime-local']);
 
 	let data = $state<FlexObjectsPage | null>(null);
 	let loading = $state(true);
@@ -57,7 +43,7 @@
 	let sortOrder = $state<'asc' | 'desc'>('asc');
 	let deletingKey = $state<string | null>(null);
 
-	const columns = $derived.by<DetailColumn[]>(() => {
+	const columns = $derived.by<FlexColumn[]>(() => {
 		const fields = detail.fields ?? {};
 		const fieldTypes = detail.field_types ?? {};
 		const fieldOptions = detail.field_options ?? {};
@@ -142,48 +128,6 @@
 			sortOrder = 'asc';
 		}
 		currentPage = 1;
-	}
-
-	function toDate(val: unknown): Date | null {
-		let ms: number | null = null;
-		if (typeof val === 'number') {
-			ms = val < 1e11 ? val * 1000 : val;
-		} else if (typeof val === 'string') {
-			const trimmed = val.trim();
-			if (trimmed === '') return null;
-			if (/^\d+$/.test(trimmed)) {
-				const n = Number(trimmed);
-				ms = n < 1e11 ? n * 1000 : n;
-			} else {
-				const parsed = Date.parse(trimmed);
-				if (Number.isNaN(parsed)) return null;
-				ms = parsed;
-			}
-		}
-		if (ms === null) return null;
-		const d = new Date(ms);
-		return Number.isNaN(d.getTime()) ? null : d;
-	}
-
-	function formatDateCell(val: unknown, withTime: boolean): string {
-		if (val === null || val === undefined || val === '') return '';
-		const d = toDate(val);
-		if (!d) return String(val);
-		const opts: Intl.DateTimeFormatOptions = {
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit',
-		};
-		if (withTime) {
-			opts.hour = '2-digit';
-			opts.minute = '2-digit';
-			opts.hour12 = false;
-		}
-		return d.toLocaleString(undefined, opts);
-	}
-
-	function isUrl(val: unknown): boolean {
-		return typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://'));
 	}
 
 	function fallback(key: string, text: string, params?: Record<string, string | number | boolean | Date | null | undefined>): string {
@@ -284,48 +228,7 @@
 						<tr class="border-b border-border/70 bg-background/60">
 							{#each columns as col}
 								<td class="px-4 py-2 text-foreground">
-									{#if col.type === 'toggle'}
-										{@const val = obj[col.name]}
-										{#if val}
-											<CircleCheck size={15} class="text-green-500" />
-										{:else}
-											<CircleX size={15} class="text-red-400" />
-										{/if}
-									{:else if FLEX_MEDIA_TYPES.has(col.type)}
-										<FlexMediaCell preview={obj.__media?.[col.name]} />
-									{:else if DATE_TYPES.has(col.type)}
-										{formatDateCell(obj[col.name], col.type !== 'date')}
-									{:else if isScalarArray(obj[col.name])}
-										<div class="flex flex-wrap gap-1">
-											{#each (obj[col.name] as unknown[]).slice(0, 5) as tag}
-												<span class="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-													<FlexCellValue value={tag} options={col.options} />
-												</span>
-											{/each}
-											{#if (obj[col.name] as unknown[]).length > 5}
-												<span class="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-													+{(obj[col.name] as unknown[]).length - 5}
-												</span>
-											{/if}
-										</div>
-									{:else if col.options}
-										<FlexCellValue value={obj[col.name]} options={col.options} />
-									{:else if col.type === 'url' || isUrl(obj[col.name])}
-										{@const url = String(obj[col.name] ?? '')}
-										{#if url}
-											<a
-												href={url}
-												target="_blank"
-												rel="noopener noreferrer"
-												class="inline-flex max-w-[200px] items-center gap-1 text-primary-text hover:underline"
-											>
-												<ExternalLink size={12} class="shrink-0" />
-												<span class="truncate">{url.replace(/^https?:\/\//, '')}</span>
-											</a>
-										{/if}
-									{:else}
-										<FlexCellValue value={obj[col.name]} options={col.options} />
-									{/if}
+									<FlexListCell {obj} {col} />
 								</td>
 							{/each}
 							{#if showActions}
