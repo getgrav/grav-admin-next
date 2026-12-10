@@ -104,7 +104,12 @@
 		}
 		return learnt[key] ?? labels?.[key] ?? {};
 	}
-	const labelFor = (key: string) => infoFor(key).label || key;
+	// A reference to an object that no longer exists (purged from the trash, deleted outside Flex) reads as a
+	// deleted item rather than a raw key; the key stays in the tooltip.
+	const labelFor = (key: string) => {
+		const info = infoFor(key);
+		return info.label || (info.missing ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.DELETED') : key);
+	};
 
 	function learn(found: Record<string, LabelInfo>) {
 		learnt = { ...learnt, ...found };
@@ -429,7 +434,7 @@
 				>
 					{#if info.missing}<AlertTriangle size={13} class="shrink-0" />{/if}
 					<span class="truncate font-medium">{labelFor(singleKey)}</span>
-					{#if info.label && info.label !== singleKey}
+					{#if info.missing || (info.label && info.label !== singleKey)}
 						<span class="truncate text-xs text-muted-foreground">{singleKey}</span>
 					{/if}
 					{#if !locked && (!required || info.missing)}

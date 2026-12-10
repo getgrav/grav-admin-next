@@ -78,7 +78,7 @@
 				title={stub.missing ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.MISSING', { key: stub.key }) : stub.label ? stub.key : undefined}
 			>
 				{#if stub.missing}<AlertTriangle size={10} />{/if}
-				{stub.label ?? stub.key}
+				{stub.label ?? (stub.missing ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.RELATIONS.DELETED') : stub.key)}
 			</span>
 		{/each}
 		{#if related.length > 5}
