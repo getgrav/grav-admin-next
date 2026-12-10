@@ -7,12 +7,14 @@
  * Kept free of Svelte and the API client so it can be unit tested.
  */
 
-export type FlexFilterKind = 'boolean' | 'select' | 'date' | 'number' | 'text';
+export type FlexFilterKind = 'boolean' | 'select' | 'date' | 'number' | 'text' | 'relation';
 
 /** One active filter. Its kind follows the field's `filter` from the metadata. */
 export type FlexFilter =
 	| { kind: 'boolean'; value: boolean }
 	| { kind: 'select'; values: string[] }
+	/** Keys of a relation field's target (Flex Objects 2.0 relations); matches any of them. */
+	| { kind: 'relation'; values: string[] }
 	| { kind: 'date' | 'number'; from?: string; to?: string }
 	| { kind: 'text'; contains: string };
 
@@ -42,6 +44,7 @@ export function isActiveFilter(filter: FlexFilter | undefined): boolean {
 		case 'boolean':
 			return true;
 		case 'select':
+		case 'relation':
 			return filter.values.length > 0;
 		case 'date':
 		case 'number':
@@ -72,6 +75,7 @@ export function filtersToParams(filters: FlexFilters): Record<string, string> {
 				params[`filters[${field}]`] = filter.value ? '1' : '0';
 				break;
 			case 'select':
+			case 'relation':
 				params[`filters[${field}][in]`] = filter.values.join(',');
 				break;
 			case 'date':
@@ -110,8 +114,8 @@ export function paramsToFilters(
 			const lower = value.toLowerCase();
 			if (TRUE_VALUES.has(lower)) filters[field] = { kind, value: true };
 			else if (FALSE_VALUES.has(lower)) filters[field] = { kind, value: false };
-		} else if (kind === 'select' && (op === 'in' || !op)) {
-			const values = value.split(',').map((v) => v.trim()).filter(Boolean);
+		} else if ((kind === 'select' || kind === 'relation') && (op === 'in' || !op)) {
+			const values = [...new Set(value.split(',').map((v) => v.trim()).filter(Boolean))];
 			if (values.length) filters[field] = { kind, values };
 		} else if ((kind === 'date' || kind === 'number') && (op === 'from' || op === 'to')) {
 			const prev = filters[field];
@@ -274,7 +278,8 @@ export function filterSummary(filter: FlexFilter, options: Record<string, string
 	switch (filter.kind) {
 		case 'boolean':
 			return filter.value ? t('ADMIN_NEXT.YES') : t('ADMIN_NEXT.NO');
-		case 'select': {
+		case 'select':
+		case 'relation': {
 			const labels = filter.values.map((v) => options?.[v] ?? v);
 			const shown = labels.slice(0, 2).join(', ');
 			return labels.length > 2 ? `${shown} +${labels.length - 2}` : shown;

@@ -3,6 +3,7 @@ import { extractEtag } from '$lib/utils/etag';
 import type { BlueprintSchema } from './blueprints';
 import type { FlexFilterKind } from '$lib/utils/flex-list';
 import { mediaFailedNames } from '$lib/utils/draft-upload';
+import { normalizeReferences, type FlexReferences } from '$lib/utils/flex-relations';
 
 // --- Directory config types ---
 
@@ -48,6 +49,10 @@ export interface FlexFieldInfo {
 	sortable: boolean;
 	/** Holds several values (multi-select, checkboxes); not in the 2.0 contract, honoured when sent. */
 	multiple?: boolean;
+	/** A relation field's target directory and whether it holds a list of keys (Flex Objects 2.0 relations). */
+	relation?: { to: string; multiple: boolean };
+	/** The field's values are kept in the directory index (relation fields and `index: true`). */
+	index?: boolean;
 }
 
 /** What the signed-in user may do in a directory (Flex Objects 2.0). */
@@ -104,6 +109,11 @@ export interface FlexDirectoryInfo {
 	updated?: number | null;
 	enabled?: boolean;
 	blueprint?: string;
+	/**
+	 * Relations to and from this directory (Flex Objects 2.0 relations, metadata
+	 * endpoint only). Raw from the server: read it with `normalizeRelations()`.
+	 */
+	relations?: unknown;
 }
 
 export interface FlexDoctorCounts {
@@ -179,6 +189,10 @@ export interface FlexMediaPreview {
 
 export type FlexObject = Record<string, unknown> & {
 	key: string;
+	/** The object's display label (Flex Objects 2.0 relations). */
+	__label?: string;
+	/** Related object stubs per relation field (Flex Objects 2.0 relations); read with `normalizeRelated()`. */
+	__related?: unknown;
 	__meta?: FlexObjectMeta;
 	__media?: Record<string, FlexMediaPreview>;
 	__detail?: {
@@ -246,6 +260,8 @@ export async function getObjects(
 		filterParams?: Record<string, string>;
 		/** Data field names to return as columns (`fields=a,b,c`, Flex Objects 2.0); 1.4.x ignores it. */
 		fields?: string[];
+		/** Only these objects (`keys=a,b,c`). */
+		keys?: string[];
 	} = {},
 ): Promise<FlexObjectsPage> {
 	const params: Record<string, string> = {};
@@ -262,6 +278,7 @@ export async function getObjects(
 	}
 	if (options.filterParams) Object.assign(params, options.filterParams);
 	if (options.fields?.length) params.fields = options.fields.join(',');
+	if (options.keys?.length) params.keys = options.keys.join(',');
 
 	const body = await api.getFullBody<PaginatedFlexBody>(
 		`/flex-objects/${type}`,
@@ -343,12 +360,46 @@ export async function deleteObject(type: string, key: string): Promise<void> {
 	await api.delete(`/flex-objects/${type}/${key}`);
 }
 
+/**
+ * What deleting an object would change through relations (Flex Objects 2.0):
+ * what blocks it, what it also deletes, what it clears. `null` from a server
+ * without relations (the route doesn't exist there) or when the answer isn't
+ * one, so the caller falls back to the plain confirmation.
+ */
+export async function getReferences(type: string, key: string): Promise<FlexReferences | null> {
+	try {
+		const body = await api.getFullBody<unknown>(`/flex-objects/${type}/${encodeURIComponent(key)}/references`);
+		return normalizeReferences(body);
+	} catch (err) {
+		if (err instanceof ApiRequestError && [403, 404, 405].includes(err.status)) return null;
+		throw err;
+	}
+}
+
+/**
+ * Directory metadata kept for a short while, for relation pickers that need
+ * to know whether the user may browse a target directory. A failure (no
+ * access, unknown type) answers `null` and is not kept.
+ */
+const metadataCache = new Map<string, { at: number; promise: Promise<FlexDirectoryInfo | null> }>();
+export function getDirectoryMetadataCached(type: string, maxAgeMs = 60_000): Promise<FlexDirectoryInfo | null> {
+	const hit = metadataCache.get(type);
+	if (hit && Date.now() - hit.at < maxAgeMs) return hit.promise;
+	const promise = getDirectoryMetadata(type).catch(() => {
+		metadataCache.delete(type);
+		return null;
+	});
+	metadataCache.set(type, { at: Date.now(), promise });
+	return promise;
+}
+
 export async function getFlexBlueprint(type: string): Promise<BlueprintSchema> {
 	return api.get<BlueprintSchema>(`/blueprints/flex-objects/${type}`);
 }
 
 export interface FlexBatchResult {
-	results: { key: string; ok: boolean; error?: string }[];
+	/** A key a relation blocks carries `code: 'flex_restricted'` and its `blockers` (Flex Objects 2.0 relations). */
+	results: { key: string; ok: boolean; error?: string; code?: string; blockers?: unknown }[];
 	ok: number;
 	failed: number;
 }
