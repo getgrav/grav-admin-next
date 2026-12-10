@@ -6,11 +6,15 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
 	import {
-		getDirectories,
+		getDirectoryMetadata,
 		createObject,
 		getFlexBlueprint,
 		type FlexDirectoryInfo,
 	} from '$lib/api/endpoints/flexObjects';
+	import type { MediaItem } from '$lib/api/endpoints/media';
+	import type { MediaSource, PageMediaContext } from '$lib/components/media/types';
+	import { newDraftId } from '$lib/utils/draft-id';
+	import { setContext } from 'svelte';
 	import type { BlueprintSchema, BlueprintField } from '$lib/api/endpoints/blueprints';
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
@@ -31,6 +35,29 @@
 
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
+
+	/**
+	 * Draft media (Flex Objects 2.0): when the directory keeps media per
+	 * object, file fields upload into a draft folder named by this id before
+	 * the object exists, and the create request hands the id over so the
+	 * server moves the files into the new object's folder. A 1.4.x server
+	 * sends no `media` metadata, so nothing changes there.
+	 */
+	let draftId = $state(newDraftId());
+	const usesDraft = $derived(directory?.media?.per_object === true);
+	const draftBase = $derived(usesDraft ? `flex-objects/${type}/drafts/${draftId}` : null);
+
+	setContext('mediaSource', (): MediaSource => ({
+		apiBase: draftBase,
+		invalidationKeys: [],
+	}));
+
+	// Shared media list so file fields can show thumbnails of draft uploads.
+	let draftMediaItems = $state<MediaItem[]>([]);
+	setContext('pageMediaItems', {
+		get items() { return draftMediaItems; },
+		update(items: MediaItem[]) { draftMediaItems = items; },
+	} satisfies PageMediaContext);
 
 	// Read save-redirect from the custom field value
 	const afterSave = $derived((configData._post_entries_save as string) || 'edit');
@@ -107,16 +134,18 @@
 		loading = true;
 		error = '';
 		try {
-			const [blueprintResult, dirs] = await Promise.all([
+			const [blueprintResult, meta] = await Promise.all([
 				getFlexBlueprint(type),
-				getDirectories().catch(() => [] as FlexDirectoryInfo[]),
+				getDirectoryMetadata(type).catch(() => null),
 			]);
 
 			blueprint = blueprintResult;
-			directory = dirs.find((d) => d.type === type) ?? null;
+			directory = meta;
 			configData = seedForm(blueprintResult.fields);
+			draftId = newDraftId();
+			draftMediaItems = [];
 		} catch {
-			error = `Failed to load blueprint for '${type}'.`;
+			error = i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.FAILED_TO_LOAD_BLUEPRINT', { type });
 		} finally {
 			loading = false;
 		}
@@ -168,12 +197,15 @@
 		try {
 			// Strip UI-only fields before sending to API
 			const { _post_entries_save, ...saveData } = configData;
+			if (draftBase) saveData._draft = draftId;
 			const result = await createObject(type, saveData);
 			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.OBJECT_CREATED'));
 
 			if (afterSave === 'create-new') {
-				// Reset form for another new item
+				// Reset form for another new item, with a fresh draft folder
 				configData = blueprint ? seedForm(blueprint.fields) : {};
+				draftId = newDraftId();
+				draftMediaItems = [];
 			} else if (afterSave === 'list') {
 				goto(`${base}/flex-objects/${type}`);
 			} else {
