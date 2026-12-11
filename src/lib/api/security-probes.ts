@@ -35,6 +35,14 @@ export interface ProbeResult {
 
 export const PROBE_TIMEOUT_MS = 5000;
 
+/**
+ * A probe with no answer in time gets one more try, on its own and with longer to answer.
+ * All probes go out at once, beside the dashboard's own API calls, and a shared host short
+ * of PHP processes can hold the later ones in the queue past the first limit even though
+ * each would be answered with a 403 straight away (getgrav/grav#4454).
+ */
+export const PROBE_RETRY_TIMEOUT_MS = 15000;
+
 export interface ExposureCheck {
 	exposed: boolean | null;
 	exposedFiles: string[];
@@ -143,29 +151,35 @@ export async function checkSecuritySentinels(
 	origin: string | undefined = globalThis.location?.origin
 ): Promise<ExposureCheck> {
 	type Outcome = Pick<ProbeResult, 'exposed' | 'url' | 'status' | 'failure' | 'redirectedTo'>;
-	const outcomes = await Promise.all(
-		probes.map(async (probe): Promise<Outcome> => {
-			if (!probe.available || !probe.url || !probe.token) return { exposed: null };
-			const url = onPageOrigin(probe.url, origin);
-			try {
-				const response = await fetcher(cacheBusted(url), {
-					credentials: 'same-origin',
-					cache: 'no-store',
-					signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
-				});
-				const status = response.status;
-				const redirectedTo = response.redirected ? withoutCacheBuster(response.url) : undefined;
-				if (status === 403 || status === 404) return { exposed: false, url, status };
-				if (!response.ok) return { exposed: null, url, status, failure: 'status', redirectedTo };
-				return (await response.text()).includes(probe.token)
-					? { exposed: true, url, status }
-					: { exposed: null, url, status, failure: 'not-file', redirectedTo };
-			} catch (error) {
-				const timedOut = (error as { name?: string } | null)?.name === 'TimeoutError';
-				return { exposed: null, url, failure: timedOut ? 'timeout' : 'network' };
-			}
-		})
-	);
+	const probeOnce = async (probe: SecuritySentinel, timeoutMs: number): Promise<Outcome> => {
+		if (!probe.available || !probe.url || !probe.token) return { exposed: null };
+		const url = onPageOrigin(probe.url, origin);
+		try {
+			const response = await fetcher(cacheBusted(url), {
+				credentials: 'same-origin',
+				cache: 'no-store',
+				signal: AbortSignal.timeout(timeoutMs)
+			});
+			const status = response.status;
+			const redirectedTo = response.redirected ? withoutCacheBuster(response.url) : undefined;
+			if (status === 403 || status === 404) return { exposed: false, url, status };
+			if (!response.ok) return { exposed: null, url, status, failure: 'status', redirectedTo };
+			return (await response.text()).includes(probe.token)
+				? { exposed: true, url, status }
+				: { exposed: null, url, status, failure: 'not-file', redirectedTo };
+		} catch (error) {
+			const timedOut = (error as { name?: string } | null)?.name === 'TimeoutError';
+			return { exposed: null, url, failure: timedOut ? 'timeout' : 'network' };
+		}
+	};
+	const outcomes = await Promise.all(probes.map((probe) => probeOnce(probe, PROBE_TIMEOUT_MS)));
+	// Retries go one at a time. If one still gets no answer the host isn't answering at all,
+	// so the rest keep their timeout rather than waiting another 15 seconds each.
+	for (const [i, outcome] of outcomes.entries()) {
+		if (outcome.failure !== 'timeout') continue;
+		outcomes[i] = await probeOnce(probes[i], PROBE_RETRY_TIMEOUT_MS);
+		if (outcomes[i].failure === 'timeout') break;
+	}
 	const results = outcomes.map((o) => o.exposed);
 	return {
 		exposed: results.includes(true)

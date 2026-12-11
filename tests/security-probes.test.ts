@@ -233,6 +233,47 @@ test('each inconclusive probe records its URL and what came back', async () => {
 	]);
 });
 
+// getgrav/grav#4454: on a shared host short of PHP processes, the probes queued behind the
+// dashboard's API calls and timed out, though each would have been a 403. A timed-out probe
+// is asked again, one at a time, and its second answer counts.
+test('a probe that timed out is asked again on its own, and its answer counts', async () => {
+	const timeout = Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
+	const calls: string[] = [];
+	let inFlight = 0;
+	let retriesAtOnce = 0;
+	const result = await checkSecuritySentinels(probes, async (input) => {
+		const extension = new URL(String(input)).pathname.split('.').pop()!;
+		const retry = calls.includes(extension);
+		calls.push(extension);
+		if (!retry) {
+			if (extension === 'dat') return new Response('', { status: 403 });
+			throw timeout;
+		}
+		inFlight++;
+		retriesAtOnce = Math.max(retriesAtOnce, inFlight);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		inFlight--;
+		return new Response('', { status: 403 });
+	});
+
+	assert.equal(result.exposed, false);
+	assert.deepEqual(result.unverifiedFiles, []);
+	assert.deepEqual(calls, ['dat', 'txt', 'zip', 'txt', 'zip']);
+	assert.equal(retriesAtOnce, 1, 'retries go one at a time');
+});
+
+test('when a retry still gets no answer, the remaining probes are not retried', async () => {
+	const timeout = Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
+	const calls: string[] = [];
+	const result = await checkSecuritySentinels(probes, async (input) => {
+		calls.push(new URL(String(input)).pathname.split('.').pop()!);
+		throw timeout;
+	});
+
+	assert.equal(result.exposed, null);
+	assert.deepEqual(calls, ['dat', 'txt', 'zip', 'dat']);
+});
+
 // The reporter's tmp/ probe came back as Grav's own 404 page, rendered as JSON for the
 // .json extension. Served with 404 that is a "blocked" answer; served with 200 (a custom
 // error page without `http_response_code: 404`) it is inconclusive, never "exposed".
