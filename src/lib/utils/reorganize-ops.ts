@@ -46,6 +46,15 @@ export interface MoveRequest {
 	 * page still in its old place; `siblings.length` drops it at the end.
 	 */
 	insertAt: number;
+	/**
+	 * Pages that may be given a number when they have none. The rule above
+	 * (never number a page just because a sibling moved) exists because the
+	 * prefix puts a page in the menu, which never applies to a module: the
+	 * module list passes its modules here, so dragging an unnumbered module
+	 * numbers it and the modules around it instead of doing nothing
+	 * (getgrav/grav-plugin-admin2#240).
+	 */
+	alwaysNumber?: (page: ReorganizePage) => boolean;
 }
 
 export function orderNumber(order: string | null | undefined): number | null {
@@ -91,14 +100,18 @@ function keepable(numbers: (number | null)[]): Set<number> {
 	return keep;
 }
 
-export function buildMoveOps({ page, fromParent, toParent, siblings, insertAt }: MoveRequest): ReorganizeOp[] {
+export function buildMoveOps({ page, fromParent, toParent, siblings, insertAt, alwaysNumber }: MoveRequest): ReorganizeOp[] {
 	const crossParent = fromParent !== toParent;
 	const at = landingIndex(siblings, page.route, insertAt);
+	// Dropped where it already is: nothing moves, so nothing is renumbered
+	// (with `alwaysNumber`, that would otherwise number unnumbered modules).
+	if (!crossParent && siblings.findIndex((p) => p.route === page.route) === at) return [];
 	const list = siblings.filter((p) => p.route !== page.route);
 	list.splice(at, 0, page);
 
 	const own = orderNumber(page.order);
-	const numbered = own !== null || list.slice(at + 1).some((p) => orderNumber(p.order) !== null);
+	const numberable = (p: ReorganizePage) => orderNumber(p.order) !== null || (alwaysNumber?.(p) ?? false);
+	const numbered = own !== null || numberable(page) || list.slice(at + 1).some(numberable);
 
 	if (!numbered) {
 		// Stays unnumbered and lands among the unnumbered pages by name.
@@ -107,7 +120,7 @@ export function buildMoveOps({ page, fromParent, toParent, siblings, insertAt }:
 
 	// The numbered pages in their new order, with the number each has now in
 	// this folder (the moved page has none here when it changes folder).
-	const seq = list.filter((p) => p.route === page.route || orderNumber(p.order) !== null);
+	const seq = list.filter((p) => p.route === page.route || numberable(p));
 	const current = seq.map((p) => (p.route === page.route ? (crossParent ? null : own) : orderNumber(p.order)));
 	const keep = keepable(current);
 

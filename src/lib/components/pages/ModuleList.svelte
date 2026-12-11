@@ -144,6 +144,7 @@
 		if (saving) return;
 		const moduleRoute = pageApiRoute(module);
 		const all = children.map((c) => ({ route: pageApiRoute(c), order: c.order }));
+		const moduleRoutes = new Set(modules.map(pageApiRoute));
 		const insertAt = fullInsertIndex(modules.map(pageApiRoute), all.map((c) => c.route), visibleIndex);
 		const ops = buildMoveOps({
 			page: { route: moduleRoute, order: module.order },
@@ -151,6 +152,9 @@
 			toParent: route,
 			siblings: all,
 			insertAt,
+			// A module is never in a menu, so it can always take a number:
+			// without one, dragging an unnumbered module did nothing.
+			alwaysNumber: (p) => moduleRoutes.has(p.route),
 		});
 		if (ops.length === 0) {
 			if (!module.order) {

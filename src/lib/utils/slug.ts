@@ -49,10 +49,18 @@ function unicodeSlug(str: string): string {
  * 404s. Unicode letters and digits are allowed through so a manually typed
  * Chinese or Cyrillic folder name survives, which is what makes the CJK
  * fallback above usable.
+ *
+ * The one dot kept is the one ending a numeric order prefix (`01._hero`): the
+ * API splits it off as the page's order, the same as Grav reads the folder.
+ * Dropping only the dot turned `01._hero` into `01_hero`, a slug that is no
+ * longer a module (getgrav/grav-plugin-admin2#240).
  */
 export function sanitizeSlugInput(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/\s+/g, '-')
-		.replace(/[^\p{L}\p{N}_-]/gu, '');
+	const clean = (part: string) =>
+		part
+			.toLowerCase()
+			.replace(/\s+/g, '-')
+			.replace(/[^\p{L}\p{N}_-]/gu, '');
+	const prefixed = /^(\d+)\.(.*)$/su.exec(value);
+	return prefixed ? `${prefixed[1]}.${clean(prefixed[2])}` : clean(value);
 }
