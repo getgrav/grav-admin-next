@@ -19,6 +19,7 @@
 	import { canWrite } from '$lib/utils/permissions';
 import { formReadonly } from '../readonly';
 	import { draftUploadName } from '$lib/utils/draft-upload';
+	import { thumbSizePercent } from '$lib/utils/thumb-size';
 	import { Upload, X } from 'lucide-svelte';
 	import FieldHelp from '../FieldHelp.svelte';
 
@@ -84,6 +85,9 @@ import { formReadonly } from '../readonly';
 	// destination-aware endpoint; absent, we fall back to the legacy
 	// page-media endpoint (which requires a page route).
 	const destination = $derived(field.destination ?? '');
+	// `thumb_size: 50%` shows image previews at that share of the field width
+	// instead of the compact 32px square.
+	const thumbPercent = $derived(thumbSizePercent(field.thumb_size));
 	// Resolved relative API base for a non-page source (e.g. flex object).
 	const mediaSource = $derived(getMediaSource?.());
 	const mediaApiBase = $derived(mediaSource?.apiBase ?? null);
@@ -549,12 +553,13 @@ import { formReadonly } from '../readonly';
 		<div class="space-y-1">
 			{#each fileEntries as { key, entry } (key)}
 				{@const thumbUrl = getEntryImageUrl(entry)}
-				<div class="flex items-center gap-2.5 rounded-md border border-border bg-muted/30 px-2 py-1.5">
+				<div class="flex items-center gap-2.5 rounded-md border border-border bg-muted/30 px-2 py-1.5 {thumbPercent && thumbUrl ? 'flex-wrap' : ''}">
 					{#if thumbUrl}
 						<img
 							src={thumbUrl}
 							alt={entry.name}
-							class="h-8 w-8 shrink-0 rounded border border-border object-cover"
+							class="{thumbPercent ? 'h-auto' : 'h-8 w-8'} shrink-0 rounded border border-border object-cover"
+							style:width={thumbPercent ? `${thumbPercent}%` : undefined}
 						/>
 					{:else}
 						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted text-[0.625rem] font-semibold text-muted-foreground">

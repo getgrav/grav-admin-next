@@ -159,6 +159,8 @@ export interface FlexColumn {
 	type: string;
 	width?: number;
 	link?: string;
+	/** Image preview width for media columns, as a percentage of the column (`50%`). */
+	thumbSize?: string | number;
 	/** value→label map for select/checkbox/radio columns. */
 	options?: Record<string, string>;
 	sortable?: boolean;

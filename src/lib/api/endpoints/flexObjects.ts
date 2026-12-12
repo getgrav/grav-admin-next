@@ -13,6 +13,8 @@ export interface FlexListFieldConfig {
 	field?: { type: string; label?: string; format?: string };
 	width?: number;
 	link?: string;
+	/** Image preview width for media columns, as a percentage of the column (`50%`). */
+	thumb_size?: string | number;
 }
 
 export interface FlexListOptions {

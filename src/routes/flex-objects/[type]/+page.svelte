@@ -226,6 +226,7 @@
 				type: cfg.field?.type ?? fieldTypes[name] ?? meta?.type ?? 'text',
 				width: cfg.width,
 				link: cfg.link,
+				thumbSize: cfg.thumb_size,
 				options: fieldOptions[name] ?? meta?.options,
 				sortable: meta ? meta.sortable : true,
 			};

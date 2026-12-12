@@ -71,6 +71,8 @@ export interface BlueprintField {
 	filesize?: number;
 	/** file field — maximum number of files when `multiple` is set. */
 	limit?: number;
+	/** file field — image preview width as a percentage of the field (`50%`). */
+	thumb_size?: string | number;
 	style?: string;
 	classes?: string;
 	wrapper_classes?: string;

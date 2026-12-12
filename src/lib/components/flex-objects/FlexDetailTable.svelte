@@ -63,6 +63,7 @@
 				type: cfg.field?.type ?? fieldTypes[name] ?? 'text',
 				width: cfg.width,
 				link: cfg.link,
+				thumbSize: cfg.thumb_size,
 				options: fieldOptions[name],
 			};
 		});

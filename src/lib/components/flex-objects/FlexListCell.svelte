@@ -15,6 +15,7 @@
 	import { normalizeRelated } from '$lib/utils/flex-relations';
 	import FlexCellValue from './FlexCellValue.svelte';
 	import FlexMediaCell from './FlexMediaCell.svelte';
+	import { thumbSizePercent } from '$lib/utils/thumb-size';
 	import { AlertTriangle, CircleCheck, CircleX, ExternalLink, Loader2 } from 'lucide-svelte';
 
 	/**
@@ -87,11 +88,11 @@
 	</div>
 {:else if FLEX_MEDIA_TYPES.has(col.type)}
 	{#if linked}
-		<a class="inline-flex max-w-full" {href} onclick={onopen ? linkClick(onopen) : undefined}>
-			<FlexMediaCell preview={obj.__media?.[col.name]} />
+		<a class="{thumbSizePercent(col.thumbSize) ? 'flex w-full' : 'inline-flex max-w-full'}" {href} onclick={onopen ? linkClick(onopen) : undefined}>
+			<FlexMediaCell preview={obj.__media?.[col.name]} size={col.thumbSize} />
 		</a>
 	{:else}
-		<FlexMediaCell preview={obj.__media?.[col.name]} />
+		<FlexMediaCell preview={obj.__media?.[col.name]} size={col.thumbSize} />
 	{/if}
 {:else if linked}
 	<a class="font-medium text-primary-text hover:underline" {href} onclick={onopen ? linkClick(onopen) : undefined}>

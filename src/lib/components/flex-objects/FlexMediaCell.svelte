@@ -3,14 +3,21 @@
 	import { encodeMediaFileUrl } from '$lib/api/endpoints/media';
 	import { resolveSiteUrl } from '$lib/utils/site-url';
 	import type { FlexMediaPreview } from '$lib/api/endpoints/flexObjects';
+	import { thumbSizePercent } from '$lib/utils/thumb-size';
 	import { FileText } from 'lucide-svelte';
 
 	interface Props {
 		/** The column's preview from the list API (`__media[field]`), if the field holds any files. */
 		preview?: FlexMediaPreview;
+		/** The column's `thumb_size` option: the image width as a percentage of the column. */
+		size?: string | number;
 	}
 
-	let { preview }: Props = $props();
+	let { preview, size }: Props = $props();
+
+	// Without `thumb_size` the preview stays a 40px square; with it, the image
+	// fills that share of the column at its own aspect ratio.
+	const percent = $derived(thumbSizePercent(size));
 
 	// An image that fails to load (an SVG the server won't serve from
 	// user/data, a file removed since) falls back to the file name.
@@ -31,14 +38,15 @@
 </script>
 
 {#if preview}
-	<span class="inline-flex max-w-full items-center gap-1.5 align-middle">
+	<span class="{percent ? 'flex w-full' : 'inline-flex max-w-full'} items-center gap-1.5 align-middle">
 		{#if src && !failed}
 			<img
 				{src}
 				alt={preview.name}
 				title={preview.name}
 				loading="lazy"
-				class="size-10 shrink-0 rounded-md border border-border bg-muted object-cover"
+				class="{percent ? 'h-auto' : 'size-10'} shrink-0 rounded-md border border-border bg-muted object-cover"
+				style:width={percent ? `${percent}%` : undefined}
 				onerror={() => (failed = true)}
 			/>
 		{:else}
