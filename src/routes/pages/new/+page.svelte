@@ -7,7 +7,7 @@
 	import { base } from '$app/paths';
 	import { pageEditUrl } from '$lib/utils/pageEditUrl';
 	import { createPage } from '$lib/api/endpoints/pages';
-	import { getPageTypes, getPageBlueprint, emptyDateFieldKeys, publishedDefault, type PageType, type BlueprintSchema } from '$lib/api/endpoints/blueprints';
+	import { getPageTypes, getPageBlueprint, publishedDefault, type PageType, type BlueprintSchema } from '$lib/api/endpoints/blueprints';
 	import { getChildren, getPage, pageApiRoute, isAncestorOnly, type PageSummary } from '$lib/api/endpoints/pages';
 	import { createPageSearch } from '$lib/utils/page-search.svelte';
 	import { contentLang } from '$lib/stores/contentLang.svelte';
@@ -392,42 +392,6 @@
 		}
 	});
 
-	// ── Date seeding ────────────────────────────────────────────────
-	/**
-	 * Current time as `d-m-Y H:i` — the same storage format DateTimeField
-	 * writes, so a seeded date is indistinguishable from one picked by hand.
-	 */
-	function formatNowForStorage(): string {
-		const d = new Date();
-		const p = (n: number) => String(n).padStart(2, '0');
-		return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-	}
-
-	/** Set a (possibly nested) header key, never clobbering an existing value. */
-	function seedHeaderValue(header: Record<string, unknown>, path: string, value: unknown): void {
-		const parts = path.split('.');
-		let cur = header;
-		for (let i = 0; i < parts.length - 1; i++) {
-			const k = parts[i];
-			if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};
-			cur = cur[k] as Record<string, unknown>;
-		}
-		const last = parts[parts.length - 1];
-		if (cur[last] === undefined) cur[last] = value;
-	}
-
-	/**
-	 * Seed empty datetime fields with "now" so a new page carries a date the
-	 * author never had to type — matching Grav 1.7's datetime widget.
-	 */
-	function seedDateDefaults(header: Record<string, unknown>, schema: BlueprintSchema | null): void {
-		if (!schema) return;
-		const keys = emptyDateFieldKeys(schema);
-		if (keys.length === 0) return;
-		const now = formatNowForStorage();
-		for (const key of keys) seedHeaderValue(header, key, now);
-	}
-
 	// ── Create ──────────────────────────────────────────────────────
 	async function handleCreate() {
 		if (!canSave || saving || needsModularParent) return;
@@ -449,10 +413,10 @@
 				visible === 'no' ? undefined : 'auto';
 			const header: Record<string, unknown> = {};
 
-			// One fetch serves both the published default and the datetime seeds
-			// below. Folder-only pages have no .md/frontmatter, so there is nothing
-			// to read a default for or to seed. Best effort otherwise: a blueprint
-			// that fails to load skips both rather than blocking the create.
+			// The blueprint gives the template's published default. Folder-only
+			// pages have no .md/frontmatter, so there is nothing to read a default
+			// for. Best effort otherwise: a blueprint that fails to load falls back
+			// to published rather than blocking the create.
 			const schema: BlueprintSchema | null =
 				kind === 'folder' ? null : await getPageBlueprint(template).catch(() => null);
 
@@ -468,9 +432,9 @@
 				if (visible === 'no') header.visible = false;
 			}
 
-			// Pages and modules pick up their template's empty datetime defaults
-			// (e.g. `header.date`) stamped with the current time.
-			seedDateDefaults(header, schema);
+			// Date fields are stamped by the server: a blueprint asks for one with a
+			// string `default:` (`''` or `now` is the current time), written in the
+			// format the field validates (admin2#241).
 
 			const created = await createPage({
 				route,
