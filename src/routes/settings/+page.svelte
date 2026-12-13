@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { prefs, loadFontCss, FONT_OPTIONS, FONT_SIZE_OPTIONS, HELP_MODES, type FontSize, type EditorKeymap, type MenubarLink, type PagesViewMode, type AccountsViewMode } from '$lib/stores/preferences.svelte';
+	import { prefs, loadFontCss, FONT_OPTIONS, FONT_SIZE_OPTIONS, HELP_MODES, type FontSize, type EditorKeymap, type EditorFont, type MenubarLink, type PagesViewMode, type AccountsViewMode } from '$lib/stores/preferences.svelte';
 	import { normalizeLang } from '$lib/i18n';
 	import { theme, ACCENT_PRESETS, DARK_SHADES } from '$lib/stores/theme.svelte';
 	import FieldHelp from '$lib/components/blueprint/FieldHelp.svelte';
@@ -542,6 +542,22 @@
 				<p class="mt-1 text-sm text-muted-foreground">{i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_SECTION_DESC')}</p>
 			</div>
 			<div class="space-y-5 px-6 py-5">
+				<div class="grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-x-6">
+					<div class="lg:pt-2.5">
+						<span class="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">{i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')}<FieldHelp part="icon" help={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_DESC')} label={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')} plain flush /></span>
+						<FieldHelp part="text" help={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_DESC')} label={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')} plain />
+					</div>
+					<div>
+						<SegmentedToggle
+							value={prefs.editorFont}
+							onchange={(v) => prefs.editorFont = v as EditorFont}
+							options={[
+								{ value: 'mono', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_MONO') },
+								{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') }
+							]}
+						/>
+					</div>
+				</div>
 				<div class="grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-x-6">
 					<div class="lg:pt-2.5">
 						<span class="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">{i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_KEYMAP')}<FieldHelp part="icon" help={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_KEYMAP_DESC')} label={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_KEYMAP')} plain flush /></span>
@@ -1147,6 +1163,22 @@
 											options={[
 												{ value: 'normal', label: i18n.t('ADMIN_NEXT.PAGES.MODE_NORMAL') },
 												{ value: 'expert', label: i18n.t('ADMIN_NEXT.PAGES.MODE_EXPERT') }
+											]}
+										/>
+									</div>
+								</div>
+								<div class="grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-x-6">
+									<div class="lg:pt-2.5">
+										<span class="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">{i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')}<FieldHelp part="icon" help={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_DESC')} label={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')} plain flush /></span>
+										<FieldHelp part="text" help={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_DESC')} label={i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT')} plain />
+									</div>
+									<div>
+										<SegmentedToggle
+											value={siteDraft.editorFont ?? 'mono'}
+											onchange={(v) => siteDraft = { ...siteDraft, editorFont: v as EditorFont }}
+											options={[
+												{ value: 'mono', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_MONO') },
+												{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') }
 											]}
 										/>
 									</div>

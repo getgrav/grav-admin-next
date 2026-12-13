@@ -15,6 +15,7 @@ import {
 	type HelpMode,
 	type EditorMode,
 	type EditorKeymap,
+	type EditorFont,
 	type MediaUploadSettings,
 	type MenubarLink,
 	type PagesViewMode,
@@ -29,6 +30,7 @@ export type {
 	ColorMode,
 	EditorMode,
 	EditorKeymap,
+	EditorFont,
 	FlexAfterSave,
 	FontFamily,
 	FontSize,
@@ -204,6 +206,7 @@ const BUILTIN_DEFAULTS: EffectivePreferences = {
 	helpMode: 'tooltip',
 	editorMode: 'normal',
 	editorKeymap: 'default',
+	editorFont: 'mono',
 	editorStickyToolbar: true,
 	editorFixedHeight: 0,
 	adminLanguage: 'en-US',
@@ -245,6 +248,11 @@ function asColumnMap(value: unknown): Record<string, string[]> {
 	return out;
 }
 
+/** An API older than the editor font preference sends nothing: monospace. */
+function asEditorFont(value: unknown): EditorFont {
+	return value === 'prose' ? 'prose' : 'mono';
+}
+
 function asIdList(value: unknown): string[] {
 	return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
@@ -262,6 +270,7 @@ function createPreferencesStore() {
 	let helpMode = $state<HelpMode>(asHelpMode(cache?.helpMode ?? site.helpMode));
 	let editorMode = $state<EditorMode>(cache?.editorMode ?? BUILTIN_DEFAULTS.editorMode);
 	let editorKeymap = $state<EditorKeymap>(cache?.editorKeymap ?? BUILTIN_DEFAULTS.editorKeymap);
+	let editorFont = $state<EditorFont>(asEditorFont(cache?.editorFont));
 	let editorStickyToolbar = $state<boolean>(cache?.editorStickyToolbar ?? BUILTIN_DEFAULTS.editorStickyToolbar);
 	let editorFixedHeight = $state<number>(cache?.editorFixedHeight ?? BUILTIN_DEFAULTS.editorFixedHeight);
 	let adminLanguage = $state<string>(BUILTIN_DEFAULTS.adminLanguage);
@@ -326,6 +335,7 @@ function createPreferencesStore() {
 		helpMode = asHelpMode(eff.helpMode);
 		editorMode = eff.editorMode;
 		editorKeymap = eff.editorKeymap;
+		editorFont = asEditorFont(eff.editorFont);
 		editorStickyToolbar = eff.editorStickyToolbar;
 		editorFixedHeight = eff.editorFixedHeight;
 		adminLanguage = normalizeLang(eff.adminLanguage);
@@ -417,6 +427,7 @@ function createPreferencesStore() {
 			case 'helpMode': helpMode = asHelpMode(fallback); applyHelpMode(helpMode); break;
 			case 'editorMode': editorMode = fallback as EditorMode; break;
 			case 'editorKeymap': editorKeymap = fallback as EditorKeymap; break;
+			case 'editorFont': editorFont = asEditorFont(fallback); break;
 			case 'editorStickyToolbar': editorStickyToolbar = fallback as boolean; break;
 			case 'editorFixedHeight': editorFixedHeight = fallback as number; break;
 			case 'adminLanguage': adminLanguage = fallback as string; break;
@@ -461,6 +472,9 @@ function createPreferencesStore() {
 
 		get editorKeymap() { return editorKeymap; },
 		set editorKeymap(v: EditorKeymap) { editorKeymap = v; patchUser('editorKeymap', v); },
+
+		get editorFont() { return editorFont; },
+		set editorFont(v: EditorFont) { editorFont = asEditorFont(v); patchUser('editorFont', editorFont); },
 
 		get editorStickyToolbar() { return editorStickyToolbar; },
 		set editorStickyToolbar(v: boolean) { editorStickyToolbar = v; patchUser('editorStickyToolbar', v); },

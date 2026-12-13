@@ -5,6 +5,7 @@ import type {
 	DarkShade,
 	EditorMode,
 	EditorKeymap,
+	EditorFont,
 	FontFamily,
 	FontSize,
 	HelpMode,
@@ -38,6 +39,8 @@ export interface BootCache {
 	helpMode: HelpMode;
 	editorMode: EditorMode;
 	editorKeymap: EditorKeymap;
+	/** Missing in caches written before the editor font preference. */
+	editorFont?: EditorFont;
 	editorStickyToolbar: boolean;
 	editorFixedHeight: number;
 	/** Missing in caches written before the sidebar could be arranged. */
@@ -83,6 +86,7 @@ export function saveBootCache(payload: PreferencesResponse): void {
 			helpMode: payload.effective.helpMode,
 			editorMode: payload.effective.editorMode,
 			editorKeymap: payload.effective.editorKeymap,
+			editorFont: payload.effective.editorFont,
 			editorStickyToolbar: payload.effective.editorStickyToolbar,
 			editorFixedHeight: payload.effective.editorFixedHeight,
 			sidebarLayout: payload.effective.sidebarLayout,

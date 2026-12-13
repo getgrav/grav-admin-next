@@ -34,8 +34,12 @@
 	import { uploadPastedImages } from '$lib/utils/paste-upload';
 	import { pasteImageFiles } from '$lib/utils/paste-image-files';
 	import { focusOnDeadZoneClick } from './dead-zone';
-	import { EditorView, keymap, placeholder as cmPlaceholder, drawSelection, type KeyBinding, type ViewUpdate } from '@codemirror/view';
-	import { EditorState, type Extension } from '@codemirror/state';
+	import {
+		EditorView, keymap, placeholder as cmPlaceholder, drawSelection,
+		Decoration, MatchDecorator, ViewPlugin,
+		type DecorationSet, type KeyBinding, type ViewUpdate
+	} from '@codemirror/view';
+	import { Compartment, EditorState, type Extension } from '@codemirror/state';
 	import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 	import { languages } from '@codemirror/language-data';
 	import {
@@ -44,9 +48,10 @@
 	} from '@codemirror/commands';
 	import * as Y from 'yjs';
 	import {
-		syntaxHighlighting, defaultHighlightStyle,
+		syntaxHighlighting, defaultHighlightStyle, HighlightStyle,
 		indentOnInput, bracketMatching, syntaxTree
 	} from '@codemirror/language';
+	import { tags } from '@lezer/highlight';
 	import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 	import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 	import { oneDark } from '@codemirror/theme-one-dark';
@@ -60,6 +65,8 @@
 	import { renderMarkdown, sanitizeHtml } from '$lib/utils/markdown';
 	import { modals } from '$lib/stores/modals.svelte';
 	import { getEditorButtons, type EditorToolbarButton } from '$lib/api/endpoints/editorButtons';
+	import { getEditorDecorations } from '$lib/api/endpoints/editorDecorations';
+	import { compileHighlights, type CompiledHighlight } from './highlights';
 	import {
 		insertTarget,
 		selectionAfterInsert,
@@ -198,10 +205,10 @@
 	}
 
 	// shadcn-themed CodeMirror theme
+	// The typeface, size and line length come from monoFontTheme / proseFontTheme
+	// below, picked by the `editorFont` preference (admin2#243).
 	const shadcnLightTheme = EditorView.theme({
 		'&': {
-			fontSize: '14px',
-			fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
 			color: 'hsl(240 10% 3.9%)',
 		},
 		'.cm-content': {
@@ -258,10 +265,6 @@
 	});
 
 	const shadcnDarkTheme = EditorView.theme({
-		'&': {
-			fontSize: '14px',
-			fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-		},
 		'.cm-content': {
 			caretColor: 'hsl(217 91% 60%)',
 			padding: '12px 0',
@@ -317,6 +320,63 @@
 	// Markdown syntax highlighting that matches shadcn aesthetic
 	const markdownHighlighting = syntaxHighlighting(defaultHighlightStyle, { fallback: true });
 
+	const MONO_FONT = 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+
+	// Editor typeface (admin2#243), from the `editorFont` preference. Monospace
+	// is the default. Prose is for sites whose editors write body text rather
+	// than code: the admin's own sans font at a reading size, roomier lines and
+	// a line length of about 72 characters, centred in the editor. The scoped
+	// `.markdown-editor-prose` rule below sets the font on `.cm-scroller`, which
+	// CodeMirror's base theme otherwise pins to monospace.
+	const monoFontTheme = EditorView.theme({
+		'&': { fontSize: '14px', fontFamily: MONO_FONT },
+	});
+	const proseFontTheme = EditorView.theme({
+		'&': { fontSize: '1rem', fontFamily: 'var(--font-sans, ui-sans-serif, system-ui, sans-serif)' },
+		'.cm-content': { lineHeight: '1.75', maxWidth: '72ch', marginInline: 'auto', padding: '16px 0' },
+	});
+	// Inline code and fenced code stay monospace in prose mode. Any highlighter
+	// that isn't a fallback switches the fallback one off, so in light mode
+	// (where defaultHighlightStyle is the fallback) it is added again as a
+	// regular highlighter; in dark mode oneDark brings its own.
+	const proseCodeHighlighting = syntaxHighlighting(
+		HighlightStyle.define([{ tag: tags.monospace, fontFamily: MONO_FONT, fontSize: '0.9em' }]),
+	);
+	const defaultHighlighting = syntaxHighlighting(defaultHighlightStyle);
+
+	// Plugin text highlights (admin2#243): one MatchDecorator view plugin per
+	// highlight from `GET /editor/decorations`, held in a compartment. The
+	// fetch is async and getExtensions() is not, so the editor starts with
+	// whatever is already loaded and the compartment is reconfigured when the
+	// list arrives. `highlightExtensions` keeps the built plugins so a full
+	// rebuild (theme, keymap, font or language change) carries them over.
+	const highlightCompartment = new Compartment();
+	let highlightExtensions: Extension[] = [];
+
+	function highlightPlugin(h: CompiledHighlight): Extension {
+		const decorator = new MatchDecorator({
+			regexp: h.regexp,
+			decoration: Decoration.mark({ class: h.className }),
+		});
+		return ViewPlugin.fromClass(
+			class {
+				decorations: DecorationSet;
+				constructor(v: EditorView) {
+					this.decorations = decorator.createDeco(v);
+				}
+				update(update: ViewUpdate) {
+					this.decorations = decorator.updateDeco(update, this.decorations);
+				}
+			},
+			{ decorations: (p) => p.decorations },
+		);
+	}
+
+	function applyHighlights(list: CompiledHighlight[]) {
+		highlightExtensions = list.map(highlightPlugin);
+		view?.dispatch({ effects: highlightCompartment.reconfigure(highlightExtensions) });
+	}
+
 	function getExtensions(dark: boolean): Extension[] {
 		// Reset; populated below if collab is active.
 		yUndoManager = null;
@@ -351,6 +411,14 @@
 			// Theme — oneDark for dark, default highlight for light
 			dark ? shadcnDarkTheme : shadcnLightTheme,
 			dark ? oneDark : [],
+
+			// Typeface (admin2#243)
+			prefs.editorFont === 'prose'
+				? [proseFontTheme, proseCodeHighlighting, dark ? [] : defaultHighlighting]
+				: monoFontTheme,
+
+			// Plugin text highlights (admin2#243)
+			highlightCompartment.of(highlightExtensions),
 
 			// Toolbar shortcuts (admin2#163). Placed BEFORE the base keymap so
 			// `Mod-i` reaches Italic instead of defaultKeymap's `selectParentSyntax`
@@ -867,12 +935,14 @@
 	// conflict with the CRDT operations the plugin is applying.
 	syncExternalValue(() => value, () => view, () => !!yText);
 
-	// React to dark mode, keymap-preference or language changes — untrack to
-	// avoid re-creating on value/prop changes. Preload the keymap module (a
-	// no-op unless 'vim') before rebuilding so vim() is present in the extensions.
+	// React to dark mode, keymap or font preference, or language changes —
+	// untrack to avoid re-creating on value/prop changes. Preload the keymap
+	// module (a no-op unless 'vim') before rebuilding so vim() is present in
+	// the extensions.
 	$effect(() => {
 		isDark; // track dark mode
 		void i18n.lang; // track admin language (CodeMirror's phrases)
+		void prefs.editorFont; // track the editor font preference (admin2#243)
 		const keymap = prefs.editorKeymap; // track keymap preference
 		editorContainer; // track mount
 		untrack(() => {
@@ -909,6 +979,16 @@
 		// Preload the keymap module (no-op unless 'vim') so the first paint
 		// already carries vim bindings instead of flashing default ones.
 		void ensureKeymapLoaded(prefs.editorKeymap).then(() => createEditor());
+
+		// Load plugin text highlights (cached across instances). Every markdown
+		// editor gets them, auxiliary fields included: they only change how the
+		// text looks.
+		getEditorDecorations()
+			.then((d) => {
+				const list = compileHighlights(d);
+				if (list.length > 0) applyHighlights(list);
+			})
+			.catch(() => { /* non-critical */ });
 
 		// Load plugin-contributed toolbar buttons (cached across instances).
 		if (pluginButtons) {
@@ -1118,7 +1198,7 @@
 	     container-level handler inserted the markdown twice (getgrav/grav#4123). -->
 	<div
 		bind:this={editorContainer}
-		class={cn('markdown-editor-cm', stickyToolbar && 'rounded-b-md')}
+		class={cn('markdown-editor-cm', prefs.editorFont === 'prose' && 'markdown-editor-prose', stickyToolbar && 'rounded-b-md')}
 		dir="ltr"
 		role="presentation"
 		onmousedown={focusFromDeadZone}
@@ -1162,6 +1242,52 @@
 	}
 	.markdown-editor-cm :global(.cm-scroller) {
 		font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	}
+	/* Prose mode (admin2#243): the admin's own sans font. Size, line height and
+	   line length come from proseFontTheme. */
+	.markdown-editor-cm.markdown-editor-prose :global(.cm-scroller) {
+		font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+	}
+
+	/* Plugin text highlights (admin2#243). Each match carries
+	   `cm-plugin-highlight`, `cm-plugin-token-<token>` for a built-in look and
+	   `cm-plugin-<class>` for the plugin's own CSS. The colour is set on the
+	   match's children too, so it wins over the markdown highlighting inside
+	   it (brackets parsed as a link, for example). Theme variables keep each
+	   look right in light and dark mode. */
+	.markdown-editor-cm :global(.cm-plugin-token-tag),
+	.markdown-editor-cm :global(.cm-plugin-token-tag *) {
+		color: var(--primary-text);
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-tag),
+	.markdown-editor-cm :global(.cm-plugin-token-tag *) {
+		text-decoration: none;
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-tag) {
+		background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+		border-radius: 3px;
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-keyword),
+	.markdown-editor-cm :global(.cm-plugin-token-keyword *) {
+		color: var(--primary-text);
+		font-weight: 600;
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-meta),
+	.markdown-editor-cm :global(.cm-plugin-token-meta *) {
+		color: var(--muted-foreground);
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-string),
+	.markdown-editor-cm :global(.cm-plugin-token-string *) {
+		color: var(--success);
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-comment),
+	.markdown-editor-cm :global(.cm-plugin-token-comment *) {
+		color: var(--muted-foreground);
+		font-style: italic;
+	}
+	.markdown-editor-cm :global(.cm-plugin-token-number),
+	.markdown-editor-cm :global(.cm-plugin-token-number *) {
+		color: var(--warning);
 	}
 
 	/* Remote-peer cursors and selections (y-codemirror.next).
