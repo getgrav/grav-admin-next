@@ -512,3 +512,96 @@ fieldset[data-readonly-field]:disabled :is(button, select, input[type="checkbox"
 [data-accent-label="dark"] .accent-tick:checked {
 	background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='%2309090b' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3E%3C/svg%3E");
 }
+
+/* Rendered markdown: the changelog and README modal, the Markdown editor's
+   preview, plugin and theme descriptions, and a blueprint `display` field with
+   `markdown: true` (admin2#244). Admin2 doesn't ship @tailwindcss/typography, so
+   `.prose` gets its look from here; without it preflight strips list bullets,
+   numbers and indent. These lived in MarkdownModal as :global rules, so they
+   only applied once a route that imports the modal had loaded. Unlayered, as
+   they were there. */
+.prose {
+	line-height: 1.7;
+}
+.prose h1 {
+	font-size: 1.5rem;
+	font-weight: 700;
+	margin-top: 1.5rem;
+	margin-bottom: 0.5rem;
+	color: var(--color-foreground, hsl(240 10% 3.9%));
+	border-bottom: 1px solid var(--color-border, hsl(240 5.9% 90%));
+	padding-bottom: 0.5rem;
+}
+.prose h2 {
+	font-size: 1.15rem;
+	font-weight: 600;
+	margin-top: 1.25rem;
+	margin-bottom: 0.25rem;
+	color: var(--color-foreground, hsl(240 10% 3.9%));
+}
+.prose h3 {
+	font-size: 1rem;
+	font-weight: 600;
+	margin-top: 1rem;
+	margin-bottom: 0.25rem;
+	color: var(--color-foreground, hsl(240 10% 3.9%));
+}
+.prose p {
+	margin-top: 0.5rem;
+	margin-bottom: 0.5rem;
+}
+.prose ul {
+	margin-top: 0.25rem;
+	margin-bottom: 0.5rem;
+	padding-left: 1.25rem;
+	list-style-type: disc;
+}
+.prose ol {
+	margin-top: 0.25rem;
+	margin-bottom: 0.5rem;
+	padding-left: 1.25rem;
+	list-style-type: decimal;
+}
+.prose li {
+	margin-top: 0.1rem;
+	margin-bottom: 0.1rem;
+}
+.prose code {
+	font-size: 0.85em;
+	background: var(--color-muted, hsl(240 4.8% 95.9%));
+	padding: 0.15em 0.35em;
+	border-radius: 4px;
+}
+.prose pre {
+	background: var(--color-muted, hsl(240 4.8% 95.9%));
+	padding: 0.75rem 1rem;
+	border-radius: 8px;
+	overflow-x: auto;
+	margin: 0.5rem 0;
+}
+.prose pre code {
+	background: none;
+	padding: 0;
+}
+.prose a {
+	color: var(--color-primary-text, var(--color-primary, hsl(221 83% 53%)));
+	text-decoration: none;
+}
+.prose a:hover {
+	text-decoration: underline;
+}
+.prose blockquote {
+	border-left: 3px solid var(--color-border, hsl(240 5.9% 90%));
+	padding-left: 1rem;
+	color: var(--color-muted-foreground, hsl(240 3.8% 46.1%));
+	margin: 0.5rem 0;
+}
+.prose hr {
+	border: none;
+	border-top: 1px solid var(--color-border, hsl(240 5.9% 90%));
+	margin: 1rem 0;
+}
+.prose img {
+	max-width: 100%;
+	border-radius: 6px;
+}
