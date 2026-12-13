@@ -1,6 +1,8 @@
 import { api } from './client';
 import { auth, type DemoModeInfo } from '$lib/stores/auth.svelte';
 import { resetBoot, takeBootPart } from '$lib/stores/boot';
+import { clearEditorButtonsCache } from './endpoints/editorButtons';
+import { clearEditorDecorationsCache } from './endpoints/editorDecorations';
 import { base } from '$app/paths';
 import type { PasswordPolicy } from '$lib/utils/passwordStrength';
 import type { PasskeyCredentialJSON, PasskeyRequestOptionsJSON, PasskeyStart } from '$lib/utils/webauthn';
@@ -50,6 +52,10 @@ function parseJwtSubject(token: string): string {
 async function finalizeLogin(data: TokenResponse, fallbackSubject: string): Promise<void> {
 	// A fresh sign-in boots the shell through one request again.
 	resetBoot();
+	// Editor buttons and highlights are filtered per user (`authorize`), and
+	// signing in again after a logout keeps the page, so drop the last user's.
+	clearEditorButtonsCache();
+	clearEditorDecorationsCache();
 	auth.setTokens(data.access_token, data.refresh_token, data.expires_in);
 
 	const sub = parseJwtSubject(data.access_token) || fallbackSubject;
@@ -423,5 +429,7 @@ export async function logout(): Promise<void> {
 		// Revocation failure is non-critical
 	} finally {
 		auth.logout();
+		clearEditorButtonsCache();
+		clearEditorDecorationsCache();
 	}
 }

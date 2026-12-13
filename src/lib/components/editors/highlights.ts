@@ -55,7 +55,9 @@ export class NonEmptyRegExp extends RegExp {
 			// Step past the empty match: one code point with the `u` flag,
 			// otherwise one code unit.
 			const code = text.charCodeAt(match.index);
-			const step = this.unicode && code >= 0xd800 && code <= 0xdbff ? 2 : 1;
+			const next = text.charCodeAt(match.index + 1);
+			const pair = code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+			const step = this.unicode && pair ? 2 : 1;
 			this.lastIndex = match.index + step;
 		}
 	}
@@ -140,10 +142,12 @@ export function onceCache<T>(load: () => Promise<T>, fallback: T): { get(): Prom
 	return {
 		get() {
 			if (!cached) {
-				cached = load().catch(() => {
-					cached = null;
+				const pending: Promise<T> = load().catch(() => {
+					// Only forget this load: after a clear() a newer one may be cached.
+					if (cached === pending) cached = null;
 					return fallback;
 				});
+				cached = pending;
 			}
 			return cached;
 		},

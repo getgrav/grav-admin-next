@@ -983,8 +983,10 @@
 		// Load plugin text highlights (cached across instances). Every markdown
 		// editor gets them, auxiliary fields included: they only change how the
 		// text looks.
+		let destroyed = false;
 		getEditorDecorations()
 			.then((d) => {
+				if (destroyed) return;
 				const list = compileHighlights(d);
 				if (list.length > 0) applyHighlights(list);
 			})
@@ -1019,6 +1021,7 @@
 		window.addEventListener('grav:editor:insert-content', handleEditorInsert as EventListener);
 
 		return () => {
+			destroyed = true;
 			observer.disconnect();
 			view?.destroy();
 			window.removeEventListener('grav:editor:insert-content', handleEditorInsert as EventListener);

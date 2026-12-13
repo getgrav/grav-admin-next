@@ -127,3 +127,26 @@ test('a failed load gives the fallback and is tried again next time', async () =
 	assert.deepEqual(await cache.get(), { highlights: ['ok'] });
 	assert.equal(loads, 2);
 });
+
+test('a failed load after clear() leaves the newer cached load alone', async () => {
+	let calls = 0;
+	let rejectFirst: (e: Error) => void = () => {};
+	const cache = onceCache<string>(() => {
+		calls++;
+		return calls === 1 ? new Promise<string>((_, rej) => { rejectFirst = rej; }) : Promise.resolve('second');
+	}, 'fallback');
+	const first = cache.get();
+	cache.clear();
+	assert.equal(await cache.get(), 'second');
+	rejectFirst(new Error('boom'));
+	assert.equal(await first, 'fallback');
+	assert.equal(await cache.get(), 'second');
+	assert.equal(calls, 2);
+});
+
+test('a lone high surrogate steps one code unit, so the next match is kept', () => {
+	const re = new NonEmptyRegExp('foo|', 'gu');
+	const m = re.exec('\uD800foo');
+	assert.ok(m);
+	assert.equal(m[0], 'foo');
+});
