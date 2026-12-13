@@ -20,19 +20,37 @@ export interface PluginApi {
 	patch<T = unknown>(path: string, body?: unknown): Promise<T>;
 	put<T = unknown>(path: string, body?: unknown): Promise<T>;
 	delete<T = unknown>(path: string, body?: unknown): Promise<T>;
+	/**
+	 * Multipart POST: a File (sent as `file`, or as `fieldName`) plus optional
+	 * extra `fields`, or a FormData you built yourself (admin2#242).
+	 */
+	upload<T = unknown>(path: string, file: File | FormData, options?: UploadOptions): Promise<T>;
 }
 
+export interface UploadOptions {
+	fieldName?: string;
+	fields?: Record<string, string | Blob>;
+}
+
+/** The part of Admin2's client the bridge calls. */
+export type PluginApiClient = Omit<PluginApi, 'upload'> & {
+	uploadFile<T = unknown>(path: string, file: File | FormData, options?: UploadOptions): Promise<T>;
+};
+
 /**
- * Only these five go on `window`. Wrapping them, instead of handing over the
+ * Only these six go on `window`. Wrapping them, instead of handing over the
  * client itself, keeps the rest of it (caches, the re-login queue, raw
- * requests) out of the public contract.
+ * requests, the upload's method and retry options) out of the public contract.
  */
-export function createPluginApi(client: PluginApi): PluginApi {
+export function createPluginApi(client: PluginApiClient): PluginApi {
 	return {
 		get: (path, params) => client.get(path, params),
-		post: (path, body) => client.post(path, body),
+		// A FormData body would otherwise be JSON-encoded and arrive as `{}`.
+		post: (path, body) => (body instanceof FormData ? client.uploadFile(path, body) : client.post(path, body)),
 		patch: (path, body) => client.patch(path, body),
 		put: (path, body) => client.put(path, body),
 		delete: (path, body) => client.delete(path, body),
+		upload: (path, file, options) =>
+			client.uploadFile(path, file, { fieldName: options?.fieldName, fields: options?.fields }),
 	};
 }

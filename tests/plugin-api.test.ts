@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPluginApi, type PluginApi } from '../src/lib/utils/plugin-api.ts';
+import { createPluginApi, type PluginApi, type PluginApiClient } from '../src/lib/utils/plugin-api.ts';
 
 // getgrav/grav-plugin-admin2#197: plugin code gets Admin2's API client as
 // window.__GRAV_API, so a plugin endpoint's X-Invalidates reaches the screen.
@@ -17,11 +17,12 @@ function fakeClient() {
 		patch: record('patch'),
 		put: record('put'),
 		delete: record('delete'),
+		uploadFile: record('uploadFile'),
 		requestRaw: record('requestRaw'),
 		retryPending: record('retryPending'),
 		clearShortCache: record('clearShortCache'),
 	};
-	return { client: client as unknown as PluginApi, calls };
+	return { client: client as unknown as PluginApiClient, calls };
 }
 
 test('every method goes through the client with its arguments untouched', async () => {
@@ -43,13 +44,34 @@ test('every method goes through the client with its arguments untouched', async 
 	]);
 });
 
-test('only the five request methods are handed to plugins', () => {
+test('only the six request methods are handed to plugins', () => {
 	const { client } = fakeClient();
-	assert.deepEqual(Object.keys(createPluginApi(client)).sort(), ['delete', 'get', 'patch', 'post', 'put']);
+	assert.deepEqual(Object.keys(createPluginApi(client)).sort(), ['delete', 'get', 'patch', 'post', 'put', 'upload']);
+});
+
+// admin2#242: plugin pages upload files through the client, not a hand-rolled fetch().
+test('upload goes through uploadFile with only the public options', async () => {
+	const { client, calls } = fakeClient();
+	const bridge = createPluginApi(client);
+	const file = new File(['zip'], 'site.zip');
+	await bridge.upload('/my-plugin/validate', file, {
+		fields: { mode: 'dry-run' },
+		method: 'PUT',
+		retry: false,
+	} as never);
+	assert.deepEqual(calls, [['uploadFile', '/my-plugin/validate', file, { fieldName: undefined, fields: { mode: 'dry-run' } }]]);
+});
+
+test('post with a FormData body is sent as multipart, not JSON', async () => {
+	const { client, calls } = fakeClient();
+	const form = new FormData();
+	form.append('file', new File(['zip'], 'site.zip'));
+	await createPluginApi(client).post('/my-plugin/validate', form);
+	assert.deepEqual(calls, [['uploadFile', '/my-plugin/validate', form]]);
 });
 
 test('a failed call rejects with the client error, status included', async () => {
 	const err = Object.assign(new Error('Stock record not found'), { status: 404 });
-	const client = { get: async () => { throw err; } } as unknown as PluginApi;
+	const client = { get: async () => { throw err; } } as unknown as PluginApiClient;
 	await assert.rejects(createPluginApi(client).get('/stock/missing'), (e: unknown) => e === err);
 });
