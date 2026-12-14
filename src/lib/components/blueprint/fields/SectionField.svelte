@@ -171,7 +171,7 @@
 						{#if labelled}
 							<div class="flex items-start gap-2 lg:pt-2.5">
 								{#if childField.toggleable}
-									<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => toggleField(childField.name, childField)} />
+									<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => toggleField(childField.name, childField)} disabled={isFieldLocked(lockCtx(), childField)} />
 								{/if}
 								<div>
 									<FieldLabel field={childField} {toggled} {filter} controlId={toggleId ?? controlId} locked={isFieldLocked(lockCtx(), childField)} />

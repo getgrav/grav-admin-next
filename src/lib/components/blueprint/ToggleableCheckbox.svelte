@@ -14,9 +14,11 @@
 		 * (admin2#224).
 		 */
 		id?: string;
+		/** A locked field (a Flex translation's shared field) whose label column is drawn outside its own read-only wrapper. */
+		disabled?: boolean;
 	}
 
-	let { toggled, onToggle, id }: Props = $props();
+	let { toggled, onToggle, id, disabled = false }: Props = $props();
 
 	// Sits beside the field rather than inside it, so a read-only form's
 	// disabled field wrapper doesn't reach it (admin2#209).
@@ -29,7 +31,7 @@
 	class="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border transition-colors
 		{toggled ? 'border-primary bg-primary' : 'border-input bg-muted/50'}"
 	aria-pressed={toggled}
-	disabled={readonlyCtx()}
+	disabled={readonlyCtx() || disabled}
 	onclick={onToggle}
 >
 	{#if toggled}

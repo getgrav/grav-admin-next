@@ -35,3 +35,9 @@ test('the dimming applies to locked fields only, never the whole-form read-only 
 	assert.match(css, /\[data-field-locked\] \{\s*opacity: 0\.7;/);
 	assert.doesNotMatch(css, /fieldset\[data-readonly-field\]:disabled \{[^}]*opacity/);
 });
+
+test('a locked toggleable field in a section has its toggle disabled too', () => {
+	const toggle = readFileSync(new URL('ToggleableCheckbox.svelte', root), 'utf8');
+	assert.match(toggle, /disabled=\{readonlyCtx\(\) \|\| disabled\}/);
+	assert.match(section, /<ToggleableCheckbox [^\n]*disabled=\{isFieldLocked\(lockCtx\(\), childField\)\}/);
+});
