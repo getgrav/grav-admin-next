@@ -41,3 +41,11 @@ test('a locked toggleable field in a section has its toggle disabled too', () =>
 	assert.match(toggle, /disabled=\{readonlyCtx\(\) \|\| disabled\}/);
 	assert.match(section, /<ToggleableCheckbox [^\n]*disabled=\{isFieldLocked\(lockCtx\(\), childField\)\}/);
 });
+
+// Review round 2, item 13: the field renderer draws the toggle itself for a
+// field nested in columns or a list item; a locked one must be disabled there too.
+test('a locked toggleable field drawn by the field renderer has its toggle disabled', () => {
+	const toggles = renderer.match(/<ToggleableCheckbox [^\n]*\/>/g) ?? [];
+	assert.ok(toggles.length > 0);
+	for (const tag of toggles) assert.match(tag, /disabled=\{lockedHere\}/);
+});

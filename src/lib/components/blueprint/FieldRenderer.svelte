@@ -290,7 +290,7 @@
 		{#if showLabelColumn}
 			<div class="flex items-start gap-2 lg:pt-2.5">
 				{#if field.toggleable}
-					<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => onchange(toggleValue(field, toggled))} />
+					<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => onchange(toggleValue(field, toggled))} disabled={lockedHere} />
 				{/if}
 				<div>
 					<FieldLabel {field} {toggled} {filter} controlId={labelTargetId} locked={lockedHere} />
