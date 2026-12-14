@@ -56,6 +56,18 @@
 		type FlexFilters,
 		type FlexListState,
 	} from '$lib/utils/flex-list';
+	import {
+		listLangParams,
+		listTranslation,
+		mergeListTranslation,
+		readUntranslated,
+		statusBadges,
+		STATUS_STYLE,
+		type FlexTranslationStatus,
+		type ListTranslation,
+	} from '$lib/utils/flex-i18n';
+	import { contentLang } from '$lib/stores/contentLang.svelte';
+	import LanguageSwitcher from '$lib/components/ui/LanguageSwitcher.svelte';
 	import { tick, untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
@@ -116,6 +128,37 @@
 		return [...presets, ...new Set(extra)].sort((a, b) => a - b);
 	});
 
+	// ── Languages (Flex Objects 2 Phase 5B) ──────────────────────────────
+	// A translatable collection marks each row with a status per non-source
+	// language (`__meta.translations`); an older server, or a collection that
+	// isn't translatable, sends none and nothing below shows. The list asks
+	// for the content language and the server ignores it where it means nothing.
+	const multilingual = $derived(contentLang.enabled && contentLang.languages.length > 1);
+	const listLang = $derived(multilingual ? contentLang.activeLang : '');
+	/** What the rows taught about the collection's languages; kept while the directory stays. */
+	let translationInfo = $state<ListTranslation | null>(null);
+	/** Only rows whose translation into this language isn't complete (`untranslated=`). */
+	let untranslated = $state('');
+	/** The list shows a translation: shared fields can't be changed here. */
+	const inTranslation = $derived(!!translationInfo && translationInfo.languages.includes(listLang));
+	/** Non-source languages in the site's order, for the badges and the Untranslated filter. */
+	const siteLangOrder = $derived(contentLang.languages.map((l) => l.code));
+	const translationLanguages = $derived.by(() => {
+		if (!translationInfo) return [];
+		const order = siteLangOrder;
+		const rank = (code: string) => (order.indexOf(code) === -1 ? order.length : order.indexOf(code));
+		return [...translationInfo.languages].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+	});
+	const LANG_COLUMN = '__languages';
+
+	function statusText(status: FlexTranslationStatus): string {
+		switch (status) {
+			case 'complete': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.STATUS_COMPLETE');
+			case 'partial': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.STATUS_PARTIAL');
+			default: return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.STATUS_MISSING');
+		}
+	}
+
 	// ── Flex Objects 2.0 features, detected from the metadata ──────────────
 	// A 1.4.x server sends none of `fields`, `can`, `media`, so every new
 	// control stays hidden there and the list behaves as it always did.
@@ -130,9 +173,15 @@
 	const canDelete = $derived(!auth.demoMode && (can ? can.delete : true));
 	/** Inline toggles and bulk Set go through the 2.0 batch endpoint. */
 	const canUpdate = $derived(isV2 && !auth.demoMode && !!can?.update);
+	/** In a translation only translatable fields change, and only when the rows say which those are. */
+	const canToggle = $derived(canUpdate && !inTranslation);
 	const canBatchDelete = $derived(isV2 && canDelete);
 	const selectable = $derived(canBatchDelete || canUpdate || (isV2 && !!can?.export));
-	const settableFields = $derived(canUpdate ? (fields ?? []).filter(isBulkSettable) : []);
+	const settableFields = $derived(
+		canUpdate
+			? (fields ?? []).filter((f) => isBulkSettable(f) && (!inTranslation || !!translationInfo?.translatable?.includes(f.name)))
+			: [],
+	);
 
 	/**
 	 * Export formats to offer. 2.0 sends `{ enabled, formats }`; 1.4.x sends
@@ -216,7 +265,7 @@
 		if (!directory?.list?.fields) return [];
 		const fieldTypes = directory.field_types ?? {};
 		const fieldOptions = directory.field_options ?? {};
-		return Object.entries(directory.list.fields).map(([name, config]) => {
+		const columns: FlexColumn[] = Object.entries(directory.list.fields).map(([name, config]) => {
 			const cfg = config ?? {};
 			const meta = fieldsByName.get(name);
 			return {
@@ -231,6 +280,11 @@
 				sortable: meta ? meta.sortable : true,
 			};
 		});
+		// A translatable collection gets a Languages column, on by default.
+		if (translationInfo && translationInfo.languages.length > 0) {
+			columns.push({ name: LANG_COLUMN, label: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.COLUMN'), type: 'languages', sortable: false });
+		}
+		return columns;
 	});
 
 	/**
@@ -280,7 +334,7 @@
 	const allOnPageSelected = $derived(pageKeys.length > 0 && pageKeys.every((k) => selected.includes(k)));
 	const someOnPageSelected = $derived(!allOnPageSelected && pageKeys.some((k) => selected.includes(k)));
 
-	const hasActiveFilters = $derived(Object.keys(activeFilters(filters)).length > 0);
+	const hasActiveFilters = $derived(Object.keys(activeFilters(filters)).length > 0 || untranslated !== '');
 	const isFiltered = $derived(hasActiveFilters || search.trim() !== '');
 	/** Leading cells before the data columns: checkbox, detail toggle. */
 	const leadCols = $derived((selectable ? 1 : 0) + (detail ? 1 : 0));
@@ -326,11 +380,12 @@
 		sortOrder = st.order;
 		search = st.search;
 		filters = st.filters;
+		untranslated = readUntranslated(page.url.searchParams);
 	}
 
 	/** Keep the address bar in step with the list, without adding history entries. */
 	function syncUrl() {
-		const qs = toQueryString(stateToParams(currentState(), listDefaults));
+		const qs = toQueryString({ ...stateToParams(currentState(), listDefaults), ...listLangParams({ untranslated }) });
 		const next = `${page.url.pathname}${qs ? `?${qs}` : ''}`;
 		// Compare with the address bar: `page.url` keeps the address the page was entered with
 		// and doesn't follow `replaceState`, so it would skip a change back to that address.
@@ -358,6 +413,7 @@
 		unsupportedExtras = [];
 		// Relation filter labels belong to this directory's fields.
 		relationLabels = {};
+		translationInfo = null;
 		askedLabels.clear();
 		const requested = type;
 		try {
@@ -385,7 +441,8 @@
 		loading = true;
 		syncUrl();
 		// Fields outside the directory's list columns only come back when asked for.
-		const fieldsParam = isV2 ? listFieldsParam(visibleNames, listColumns.map((c) => c.name)) : undefined;
+		const dataColumns = (names: string[]) => names.filter((n) => n !== LANG_COLUMN);
+		const fieldsParam = isV2 ? listFieldsParam(dataColumns(visibleNames), dataColumns(listColumns.map((c) => c.name))) : undefined;
 		try {
 			const result = await getObjects(requested, {
 				page: currentPage,
@@ -395,6 +452,8 @@
 				order: sortField ? sortOrder : undefined,
 				filterParams: isV2 ? filtersToParams(filters) : undefined,
 				fields: fieldsParam,
+				lang: listLang || undefined,
+				untranslated: untranslated || undefined,
 			});
 			// A newer request (or another collection) took over while this one was out.
 			if (seq !== loadSeq || requested !== type) return;
@@ -406,6 +465,7 @@
 			currentPage = settled.page;
 			if (settled.reloadAt !== null) return loadObjects();
 			data = result;
+			translationInfo = mergeListTranslation(translationInfo, listTranslation(result.objects));
 			if (fieldsParam) {
 				const missing = missingExtras(result.objects, extraVisible);
 				if (missing.names.length > 0) {
@@ -449,6 +509,19 @@
 	function clearSearchAndFilters() {
 		search = '';
 		filters = {};
+		untranslated = '';
+		requery();
+	}
+
+	function setUntranslated(lang: string) {
+		untranslated = lang;
+		requery();
+	}
+
+	/** Clear all filters, the Untranslated one too. */
+	function clearFilters() {
+		filters = {};
+		untranslated = '';
 		requery();
 	}
 
@@ -639,7 +712,9 @@
 	async function bulkSet(field: FlexFieldInfo, value: unknown, label: string) {
 		bulkBusy = true;
 		try {
-			const result = await batchObjects(type, 'update', [...selected], nested(field.name, value));
+			const result = await batchObjects(type, 'update', [...selected], nested(field.name, value), {
+				lang: inTranslation ? listLang : undefined,
+			});
 			if (result.failed === 0) {
 				toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BULK.UPDATED', { count: result.ok, field: field.label, value: label }));
 			} else {
@@ -658,7 +733,9 @@
 		exporting = true;
 		try {
 			// A 1.4.x server only knows the plain whole-directory YAML export.
-			const params = legacyExport ? {} : exportParams(format, currentState(), selected);
+			const params = legacyExport
+				? {}
+				: { ...exportParams(format, currentState(), selected), ...listLangParams({ lang: listLang, untranslated: selected.length ? '' : untranslated }) };
 			const { blob, filename } = await exportObjects(type, params);
 			const a = document.createElement('a');
 			a.href = URL.createObjectURL(blob);
@@ -694,8 +771,11 @@
 	let filterBar = $state<FlexFilterBar | null>(null);
 
 	$effect(() => {
+		// The first load waits for the content languages, so a translatable
+		// collection lists in the content language with one request.
+		if (!contentLang.loaded) return;
 		type;
-		loadDirectory();
+		untrack(() => loadDirectory());
 		// Leaving this collection (or the page) drops a pending search so it can't run later.
 		return () => clearTimeout(searchTimer);
 	});
@@ -709,6 +789,11 @@
 		selected = [];
 		loadObjects();
 	});
+
+	/** The switcher stored the new content language; list in it. */
+	function switchListLanguage() {
+		requery();
+	}
 
 	// Live updates for this collection; the subscription moves with `type`, since
 	// the page stays mounted when the sidebar switches between two collections.
@@ -762,6 +847,9 @@
 					</div>
 					{#if directory}
 						<div class="flex shrink-0 items-center gap-2">
+							{#if translationInfo && multilingual}
+								<LanguageSwitcher compact translatedLangs={undefined} onchange={switchListLanguage} />
+							{/if}
 							<BuilderListLink {type} title={directory.title ?? type} />
 							{#if showTrash}
 								<a
@@ -880,7 +968,7 @@
 						</button>
 					{/if}
 				</div>
-				{#if filterFields.length > 0}
+				{#if filterFields.length > 0 || translationLanguages.length > 0}
 					<FlexFilterBar
 						bind:this={filterBar}
 						fields={filterFields}
@@ -889,6 +977,10 @@
 						labels={relationLabels}
 						onlabels={learnRelationLabels}
 						onchange={setFilters}
+						languages={translationLanguages.map((code) => ({ code, name: contentLang.getLanguageName(code) }))}
+						{untranslated}
+						onuntranslated={setUntranslated}
+						onclear={clearFilters}
 					/>
 				{/if}
 				{#if allColumns.length > 1}
@@ -945,7 +1037,17 @@
 			{/if}
 			</div>
 
-			<FlexFilterChips fields={filterFields} {filters} labels={relationLabels} onchange={setFilters} onedit={(name) => filterBar?.openField(name)} />
+			<FlexFilterChips
+				fields={filterFields}
+				{filters}
+				labels={relationLabels}
+				onchange={setFilters}
+				onedit={(name) => filterBar?.openField(name)}
+				untranslatedName={untranslated ? contentLang.getLanguageName(untranslated) : ''}
+				onuntranslated={() => setUntranslated('')}
+				oneditUntranslated={() => filterBar?.openUntranslated()}
+				onclear={clearFilters}
+			/>
 
 			{#if data.total === 0}
 				<!-- Search or filters match nothing -->
@@ -1050,14 +1152,28 @@
 									{/if}
 									{#each columns as col (col.name)}
 										<td class="px-4 py-2.5 text-sm text-foreground">
-											<FlexListCell
-												{obj}
-												{col}
-												href={editHref(obj.key)}
-												onopen={() => openEdit(obj.key)}
-												ontoggle={canUpdate && col.type === 'toggle' ? () => toggleCell(obj, col) : undefined}
-												busy={togglingCell === `${obj.key}:${col.name}`}
-											/>
+											{#if col.name === LANG_COLUMN}
+												{@const badges = statusBadges(obj.__meta?.translations, siteLangOrder)}
+												<div class="flex flex-wrap items-center gap-1">
+													{#each badges as badge (badge.lang)}
+														{@const text = `${contentLang.getLanguageName(badge.lang)}: ${statusText(badge.status)}`}
+														<span
+															class="inline-flex h-5 items-center rounded px-1.5 text-[0.625rem] font-bold uppercase leading-none {STATUS_STYLE[badge.status]}"
+															title={text}
+															aria-label={text}
+														>{badge.lang}</span>
+													{/each}
+												</div>
+											{:else}
+												<FlexListCell
+													{obj}
+													{col}
+													href={editHref(obj.key)}
+													onopen={() => openEdit(obj.key)}
+													ontoggle={canToggle && col.type === 'toggle' ? () => toggleCell(obj, col) : undefined}
+													busy={togglingCell === `${obj.key}:${col.name}`}
+												/>
+											{/if}
 										</td>
 									{/each}
 									<td class="px-4 py-2.5 text-end">

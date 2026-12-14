@@ -25,9 +25,34 @@
 		labels?: Record<string, Record<string, string>>;
 		/** Told the labels a relation picker learns, by field. */
 		onlabels?: (field: string, labels: Record<string, string>) => void;
+		/**
+		 * A translatable collection's non-source languages, for "Untranslated in"
+		 * (Flex Objects 2 Phase 5B). Empty hides it.
+		 */
+		languages?: { code: string; name: string }[];
+		/** The language picked in "Untranslated in", or `''`. */
+		untranslated?: string;
+		onuntranslated?: (lang: string) => void;
+		/** Clear all: every filter, "Untranslated in" too. Without it Clear all empties `filters`. */
+		onclear?: () => void;
 	}
 
-	let { fields, filters, onchange, relations = null, labels = {}, onlabels }: Props = $props();
+	let {
+		fields,
+		filters,
+		onchange,
+		relations = null,
+		labels = {},
+		onlabels,
+		languages = [],
+		untranslated = '',
+		onuntranslated,
+		onclear,
+	}: Props = $props();
+
+	/** The editor key of "Untranslated in"; field names never start with two underscores and a dash. */
+	const UNTRANSLATED = '__-untranslated';
+	const untranslatedName = $derived(languages.find((l) => l.code === untranslated)?.name ?? untranslated);
 
 	let open = $state(false);
 	/** The field whose editor is showing, or null for the field list. */
@@ -36,7 +61,7 @@
 	let optionQuery = $state('');
 
 	const active = $derived(activeFilters(filters));
-	const activeCount = $derived(Object.keys(active).length);
+	const activeCount = $derived(Object.keys(active).length + (untranslated ? 1 : 0));
 	const editingField = $derived(fields.find((f) => f.name === editing) ?? null);
 	const shownFields = $derived.by(() => {
 		const q = fieldQuery.trim().toLowerCase();
@@ -54,6 +79,16 @@
 		editing = name;
 		optionQuery = '';
 		open = true;
+	}
+
+	/** Open "Untranslated in" (used by its chip). */
+	export function openUntranslated() {
+		openField(UNTRANSLATED);
+	}
+
+	function clearAll() {
+		if (onclear) onclear();
+		else onchange({});
 	}
 
 	$effect(() => {
@@ -161,7 +196,44 @@
 		{/if}
 	{/snippet}
 
-	{#if editingField}
+	{#if editing === UNTRANSLATED && languages.length > 0}
+		<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
+			<button
+				type="button"
+				class="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+				aria-label={i18n.t('ADMIN_NEXT.BACK')}
+				title={i18n.t('ADMIN_NEXT.BACK')}
+				onclick={() => (editing = null)}
+			>
+				<ChevronLeft size={14} class="flip-rtl" />
+			</button>
+			<span class="min-w-0 flex-1 truncate text-[0.75rem] font-semibold">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.UNTRANSLATED_IN')}</span>
+			{#if untranslated}
+				<button
+					type="button"
+					class="inline-flex items-center gap-1 rounded px-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
+					onclick={() => onuntranslated?.('')}
+				>
+					<X size={12} />
+					{i18n.t('ADMIN_NEXT.PAGES.FILTER.CLEAR')}
+				</button>
+			{/if}
+		</div>
+		<div class="space-y-2 p-3">
+			<select
+				class={inputClass}
+				aria-label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.UNTRANSLATED_IN')}
+				value={untranslated}
+				onchange={(e) => onuntranslated?.(e.currentTarget.value)}
+			>
+				<option value="">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FILTER.ANY')}</option>
+				{#each languages as lang (lang.code)}
+					<option value={lang.code}>{lang.name}</option>
+				{/each}
+			</select>
+			<p class="text-xs text-muted-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.UNTRANSLATED_HELP')}</p>
+		</div>
+	{:else if editingField}
 		{@const field = editingField}
 		<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
 			<button
@@ -277,7 +349,7 @@
 				<button
 					type="button"
 					class="inline-flex items-center gap-1 rounded text-[0.6875rem] text-muted-foreground transition-colors hover:text-foreground"
-					onclick={() => onchange({})}
+					onclick={clearAll}
 				>
 					<X size={12} />
 					{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FILTER.CLEAR_ALL')}
@@ -291,6 +363,18 @@
 			</div>
 		{/if}
 		<div class="max-h-72 overflow-y-auto py-1">
+			{#if languages.length > 0 && !fieldQuery.trim()}
+				<button
+					type="button"
+					class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm transition-colors hover:bg-accent/50"
+					onclick={() => openField(UNTRANSLATED)}
+				>
+					<span class="min-w-0 flex-1 truncate">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.UNTRANSLATED_IN')}</span>
+					{#if untranslated}
+						<span class="max-w-[45%] truncate text-xs text-primary-text">{untranslatedName}</span>
+					{/if}
+				</button>
+			{/if}
 			{#each shownFields as field (field.name)}
 				<button
 					type="button"
