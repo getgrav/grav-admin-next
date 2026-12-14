@@ -50,10 +50,10 @@ const section = readFileSync(new URL('fields/SectionField.svelte', root), 'utf8'
 test('FieldRenderer labels a toggleable field with its toggle', () => {
 	assert.match(renderer, /<ToggleableCheckbox id=\{toggleId\}/);
 	assert.match(renderer, /const labelTargetId = \$derived\(toggleId \?\? columnControlId\)/);
-	assert.match(renderer, /<FieldLabel \{field\} \{toggled\} \{filter\} controlId=\{labelTargetId\} \/>/);
+	assert.match(renderer, /<FieldLabel \{field\} \{toggled\} \{filter\} controlId=\{labelTargetId\}[ />]/);
 });
 
 test('SectionField labels a toggleable field with its toggle', () => {
 	assert.match(section, /<ToggleableCheckbox id=\{toggleId\}/);
-	assert.match(section, /<FieldLabel field=\{childField\} \{toggled\} \{filter\} controlId=\{toggleId \?\? controlId\} \/>/);
+	assert.match(section, /<FieldLabel field=\{childField\} \{toggled\} \{filter\} controlId=\{toggleId \?\? controlId\}[ />]/);
 });

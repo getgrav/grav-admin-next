@@ -11,6 +11,7 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { fieldMatches, fieldMatchesSelf } from '$lib/utils/field-filter';
 	import ToggleableCheckbox from '../ToggleableCheckbox.svelte';
+	import { fieldLock, isFieldLocked } from '../readonly';
 	import {
 		isToggleOn as toggleOn,
 		displayValue as toggleDisplayValue,
@@ -29,6 +30,9 @@
 	const translateLabel = i18n.tMaybe;
 	// Prefix for the ids of the controls whose label column needs a `<label for>`.
 	const uid = $props.id();
+	// The form's field lock (a Flex translation's shared fields), passed on by
+	// this section: a locked child's label turns muted and gets a lock icon.
+	const lockCtx = fieldLock();
 
 	// A collapsible section/fieldset gets a clickable header that toggles its
 	// body. Initial state honours `collapsed`; only collapsible sections can
@@ -170,7 +174,7 @@
 									<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => toggleField(childField.name, childField)} />
 								{/if}
 								<div>
-									<FieldLabel field={childField} {toggled} {filter} controlId={toggleId ?? controlId} />
+									<FieldLabel field={childField} {toggled} {filter} controlId={toggleId ?? controlId} locked={isFieldLocked(lockCtx(), childField)} />
 								</div>
 							</div>
 						{/if}

@@ -505,6 +505,24 @@ fieldset[data-readonly-field]:disabled :is(button, select, input[type="checkbox"
 	opacity: 0.7;
 }
 
+/* A locked field in an otherwise editable form (a Flex translation's shared
+   fields): unlike the whole-form mode above, the fields next to it can be
+   changed, so the locked control dims as a whole and its text turns muted,
+   with the same 0.7 as the choice controls above (applied once, not twice).
+   FieldLabel mutes the label and adds a lock icon. */
+[data-field-locked] {
+	opacity: 0.7;
+}
+[data-field-locked] [data-field-locked] {
+	opacity: 1;
+}
+[data-field-locked] :is(input, select, textarea) {
+	color: var(--muted-foreground);
+}
+:is([data-field-locked] fieldset[data-readonly-field], fieldset[data-field-locked][data-readonly-field]):disabled :is(button, select, input[type="checkbox"], input[type="radio"], input[type="range"]) {
+	opacity: 1;
+}
+
 /* Native checkboxes that draw their tick as a white SVG in a Tailwind
    checked:bg-[url()] class. Like .checkbox above, the tick turns near-black
    when the accent fill is too light for white. Unlayered, so it outranks the

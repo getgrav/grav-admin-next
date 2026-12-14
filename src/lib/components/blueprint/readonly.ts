@@ -47,3 +47,34 @@ export function fieldLock(): () => FieldLock | null {
 	const get = getContext<(() => FieldLock | null) | undefined>(LOCK_KEY);
 	return get ?? (() => null);
 }
+
+/**
+ * Field types that only lay out other fields. A lock is never asked about
+ * them: they pass the question on to the fields inside.
+ */
+export const LAYOUT_FIELD_TYPES: ReadonlySet<string> = new Set([
+	'tabs', 'tab', 'section', 'fieldset', 'columns', 'column', 'conditional', 'elements', 'element', 'spacer', 'display',
+]);
+
+/**
+ * Whether a data field is locked by the form's predicate. Fields with no name
+ * and layout fields never are.
+ */
+export function isFieldLocked(lock: FieldLock | null, field: { name?: string; type?: string }): boolean {
+	return !!lock && !!field.name && !LAYOUT_FIELD_TYPES.has(field.type ?? '') && lock(field.name);
+}
+
+/**
+ * What a locked field's lock icon says on hover and to a screen reader
+ * ("Shared across languages" in a Flex translation). Published by BlueprintForm.
+ */
+const LOCK_NOTE_KEY = 'blueprintFieldLockNote';
+
+export function setFieldLockNote(get: () => string): void {
+	setContext(LOCK_NOTE_KEY, get);
+}
+
+export function fieldLockNote(): () => string {
+	const get = getContext<(() => string) | undefined>(LOCK_NOTE_KEY);
+	return get ?? (() => '');
+}

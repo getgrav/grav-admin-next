@@ -51,7 +51,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { getContext } from 'svelte';
 	import EditorLockNotice from '$lib/components/sync/EditorLockNotice.svelte';
-	import { fieldLock, formReadonly, setFieldLock, setFormReadonly } from './readonly';
+	import { fieldLock, formReadonly, isFieldLocked, LAYOUT_FIELD_TYPES, setFieldLock, setFormReadonly } from './readonly';
 
 	// Page editor publishes this when the peer writing the content uses a
 	// different editor than the one we'd use — see sync/editorLock.ts for
@@ -97,9 +97,8 @@
 
 	let { field, value, onchange, oncommit, getValue, onFieldChange, onFieldCommit, filter = '', externalLabel = false, controlId, uniqueOptions, takenValues }: Props = $props();
 
-	const layoutTypes = new Set(['tabs', 'tab', 'section', 'fieldset', 'columns', 'column', 'conditional', 'elements', 'element', 'spacer', 'display']);
-	const isLayoutField = $derived(layoutTypes.has(field.type));
-	const lockedHere = $derived(!isLayoutField && !!field.name && !!lockCtx()?.(field.name));
+	const isLayoutField = $derived(LAYOUT_FIELD_TYPES.has(field.type));
+	const lockedHere = $derived(isFieldLocked(lockCtx(), field));
 	const readOnly = $derived(readonlyCtx() || lockedHere);
 	setFormReadonly(() => readOnly);
 	setFieldLock(() => (isLayoutField ? lockCtx() : null));
@@ -246,10 +245,17 @@
 
 </script>
 
+<!-- A locked field (a Flex translation's shared field) is also marked
+     data-field-locked, which dims the control (layout.css) so the fields that
+     can be changed stand apart. The whole-form read-only mode doesn't set it. -->
 {#if wrapReadonly}
-	<fieldset disabled data-readonly-field class="m-0 min-w-0 border-0 p-0">
+	<fieldset disabled data-readonly-field data-field-locked={lockedHere || undefined} class="m-0 min-w-0 border-0 p-0">
 		{@render control()}
 	</fieldset>
+{:else if lockedHere && !useTwoColumn}
+	<div data-field-locked class="min-w-0">
+		{@render control()}
+	</div>
 {:else}
 	{@render control()}
 {/if}
@@ -287,11 +293,11 @@
 					<ToggleableCheckbox id={toggleId} {toggled} onToggle={() => onchange(toggleValue(field, toggled))} />
 				{/if}
 				<div>
-					<FieldLabel {field} {toggled} {filter} controlId={labelTargetId} />
+					<FieldLabel {field} {toggled} {filter} controlId={labelTargetId} locked={lockedHere} />
 				</div>
 			</div>
 		{/if}
-		<div class="transition-opacity {field.toggleable && !toggled ? 'pointer-events-none opacity-50' : ''}">
+		<div class="transition-opacity {field.toggleable && !toggled ? 'pointer-events-none opacity-50' : ''}" data-field-locked={lockedHere || undefined}>
 			<svelte:self
 				field={{ ...field, label: undefined, help: undefined, sublabel: undefined, description: undefined }}
 				value={displayValue(field, value, toggled)}

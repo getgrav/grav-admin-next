@@ -4,6 +4,8 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import FieldOverrideIndicator from './FieldOverrideIndicator.svelte';
 	import FieldHelp from './FieldHelp.svelte';
+	import { Lock } from 'lucide-svelte';
+	import { fieldLockNote } from './readonly';
 
 	/**
 	 * The label column of a field: label, sublabel, help, the required marker and
@@ -34,18 +36,26 @@
 		 * plain `<span>` (a group heading, or a control with no id to point at).
 		 */
 		controlId?: string;
+		/**
+		 * The field is locked in an otherwise editable form (a Flex
+		 * translation's shared fields): the label turns muted and gets a small
+		 * lock icon, so what can't be changed reads apart at a glance.
+		 */
+		locked?: boolean;
 	}
 
-	let { field, toggled = true, filter, controlId }: Props = $props();
+	let { field, toggled = true, filter, controlId, locked = false }: Props = $props();
+	const lockNote = fieldLockNote();
 </script>
 
 {#if field.label}
 	<svelte:element
 		this={controlId ? 'label' : 'span'}
 		for={controlId}
-		class="inline-flex items-center gap-1.5 text-sm font-semibold {toggled
+		class="inline-flex items-center gap-1.5 text-sm font-semibold {toggled && !locked
 			? 'text-foreground'
 			: 'text-muted-foreground'} {field.labelclasses ?? ''}"
+		data-field-locked-label={locked || undefined}
 	>
 		{#if filter}
 			<!-- One element, so the text and its <mark> fragments stay a single
@@ -55,7 +65,14 @@
 		{:else}
 			{i18n.tMaybe(field.label)}
 		{/if}
-		{#if field.validate?.required}<span class="text-red-500">*</span>{/if}
+		{#if field.validate?.required}<span class="{locked ? 'text-muted-foreground' : 'text-red-500'}">*</span>{/if}
+		{#if locked}
+			{@const note = lockNote()}
+			<span class="inline-flex shrink-0 text-muted-foreground" title={note || undefined} aria-hidden={note ? undefined : 'true'}>
+				<Lock size={12} aria-hidden="true" />
+				{#if note}<span class="sr-only">{note}</span>{/if}
+			</span>
+		{/if}
 		<FieldOverrideIndicator path={field.name} />
 		<FieldHelp part="icon" help={field.help} label={field.label} {filter} flush />
 	</svelte:element>

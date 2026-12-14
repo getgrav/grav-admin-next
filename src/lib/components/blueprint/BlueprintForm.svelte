@@ -5,7 +5,7 @@
 	import FieldRenderer from './FieldRenderer.svelte';
 	import { fieldMatches } from '$lib/utils/field-filter';
 	import { i18n } from '$lib/stores/i18n.svelte';
-	import { setFieldLock, setFormReadonly, type FieldLock } from './readonly';
+	import { setFieldLock, setFieldLockNote, setFormReadonly, type FieldLock } from './readonly';
 
 	interface Props {
 		fields: BlueprintField[];
@@ -29,14 +29,21 @@
 		 * The caller should also ignore `onchange` for them.
 		 */
 		lockedField?: FieldLock;
+		/**
+		 * What the lock icon next to a locked field's label says on hover and
+		 * to a screen reader. Without one the icon is decoration only (the
+		 * disabled control already tells a screen reader it can't be changed).
+		 */
+		lockedNote?: string;
 		/** Drawn under every field's description, given the field's name (a Flex translation's source value). */
 		fieldNote?: Snippet<[string]>;
 	}
 
-	let { fields, data, onchange, oncommit, filter = '', errors = {}, notices = {}, readonly = false, lockedField, fieldNote }: Props = $props();
+	let { fields, data, onchange, oncommit, filter = '', errors = {}, notices = {}, readonly = false, lockedField, lockedNote, fieldNote }: Props = $props();
 
 	setFormReadonly(() => readonly);
 	setFieldLock(() => lockedField ?? null);
+	setFieldLockNote(() => lockedNote ?? '');
 
 	// Expose validation errors to every descendant field (FieldRenderer reads
 	// this by field.name). Passing a getter keeps it reactive across updates.
