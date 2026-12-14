@@ -325,6 +325,10 @@ test('withoutServerKeys drops what the API adds', () => {
 	assert.deepEqual(withoutServerKeys({ key: 'k', __meta: {}, __label: 'L', __related: {}, title: 'T', author: 'a' }), { title: 'T', author: 'a' });
 });
 
+test('withoutServerKeys drops a translation overlay', () => {
+	assert.deepEqual(withoutServerKeys({ key: 'k', title: 'T', _translations: { fr: { title: 'Titre' } } }), { title: 'T' });
+});
+
 // ── relation filters ──
 
 test('a relation filter sends filters[field][in] and reads back from the URL', () => {

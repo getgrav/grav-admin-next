@@ -6,6 +6,9 @@ import { mediaFailedNames } from '$lib/utils/draft-upload';
 import { normalizeReferences, type FlexReferences } from '$lib/utils/flex-relations';
 import { keptCache } from '$lib/utils/kept-cache';
 import { invalidations } from '$lib/stores/invalidation.svelte';
+import { ignoredFields, langParam, normalizeStatusMap, type FlexTranslationStatus } from '$lib/utils/flex-i18n';
+
+export type { FlexTranslationStatus };
 
 // --- Directory config types ---
 
@@ -124,6 +127,13 @@ export interface FlexDirectoryInfo {
 	 * `readTrashSettings()`.
 	 */
 	trash?: unknown;
+	/**
+	 * A translatable collection's source language and translatable field paths
+	 * (Flex Objects 2 Phase 5B, metadata endpoint). Optional: when absent the
+	 * create screen reads `translate: true` from the blueprint and takes the
+	 * site's default language as the source.
+	 */
+	translate?: { source?: string; fields?: string[] } | null;
 }
 
 export interface FlexDoctorCounts {
@@ -182,6 +192,15 @@ export interface FlexObjectMeta {
 	key: string;
 	storageKey: string;
 	storagePath?: string;
+	// --- Translatable collections (Flex Objects 2 Phase 5B); absent otherwise. Read with `readTranslation()`. ---
+	/** The language this object is shown in. */
+	language?: string;
+	/** The language the base data is written in. */
+	source_language?: string;
+	/** Field paths that hold one value per language; empty for a collection that isn't translatable. */
+	translatable?: string[];
+	/** Status per supported non-source language. */
+	translations?: Record<string, FlexTranslationStatus>;
 }
 
 /**
@@ -272,6 +291,10 @@ export async function getObjects(
 		fields?: string[];
 		/** Only these objects (`keys=a,b,c`). */
 		keys?: string[];
+		/** Show translatable fields in this language (`lang=`); a collection that isn't translatable ignores it. */
+		lang?: string;
+		/** Only objects whose translation into this language isn't complete (`untranslated=`). */
+		untranslated?: string;
 	} = {},
 ): Promise<FlexObjectsPage> {
 	const params: Record<string, string> = {};
@@ -289,6 +312,8 @@ export async function getObjects(
 	if (options.filterParams) Object.assign(params, options.filterParams);
 	if (options.fields?.length) params.fields = options.fields.join(',');
 	if (options.keys?.length) params.keys = options.keys.join(',');
+	Object.assign(params, langParam(options.lang));
+	if (options.untranslated) params.untranslated = options.untranslated;
 
 	const body = await api.getFullBody<PaginatedFlexBody>(
 		`/flex-objects/${type}`,
@@ -307,13 +332,20 @@ export async function getObjects(
 	};
 }
 
+/**
+ * One object. With `lang` a translatable collection answers the object in
+ * that language, with that language's ETag; any other collection ignores it.
+ */
 export async function getObject(
 	type: string,
 	key: string,
+	options: { lang?: string } = {},
 ): Promise<{ object: FlexObject; etag: string }> {
+	const params = langParam(options.lang);
 	const { data, headers } = await api.requestRaw<FlexObject>(
 		'GET',
 		`/flex-objects/${type}/${key}`,
+		Object.keys(params).length ? { params } : {},
 	);
 	return {
 		object: data,
@@ -334,23 +366,46 @@ export async function createObject(
 	return { object: result.data, mediaFailed: mediaFailedNames(result.meta) };
 }
 
+/**
+ * Update an object. With `lang` (a language other than the collection's
+ * source) the server writes only the translatable fields into that
+ * translation and lists the fields it left alone in `ignored`; send the
+ * ETag that language's GET returned.
+ */
 export async function updateObject(
 	type: string,
 	key: string,
 	data: Record<string, unknown>,
 	etag?: string,
-): Promise<{ object: FlexObject; etag: string }> {
+	options: { lang?: string } = {},
+): Promise<{ object: FlexObject; etag: string; ignored: string[] }> {
 	const headers: Record<string, string> = {};
 	if (etag) headers['If-Match'] = `"${etag}"`;
+	const params = langParam(options.lang);
 	const result = await api.requestRaw<FlexObject>(
 		'PATCH',
 		`/flex-objects/${type}/${key}`,
-		{ body: data, headers },
+		Object.keys(params).length ? { body: data, headers, params } : { body: data, headers },
 	);
 	return {
 		object: result.data,
 		etag: extractEtag(result.headers),
+		ignored: ignoredFields(result.meta, result.data?.__meta),
 	};
+}
+
+/**
+ * Remove one translation of an object (Flex Objects 2 Phase 5B). Answers the
+ * object's new status map; the server refuses the source language (422).
+ */
+export async function deleteTranslation(
+	type: string,
+	key: string,
+	lang: string,
+): Promise<Record<string, FlexTranslationStatus> | null> {
+	const body = await api.delete<unknown>(`/flex-objects/${type}/${encodeURIComponent(key)}/translations/${encodeURIComponent(lang)}`);
+	const map = body && typeof body === 'object' && 'translations' in body ? (body as { translations: unknown }).translations : body;
+	return normalizeStatusMap(map);
 }
 
 /**
@@ -431,13 +486,17 @@ export async function batchObjects(
 	action: 'delete' | 'update',
 	keys: string[],
 	data?: Record<string, unknown>,
-	options: { permanent?: boolean } = {},
+	options: { permanent?: boolean; lang?: string } = {},
 ): Promise<FlexBatchResult> {
 	const body: Record<string, unknown> = { action, keys };
 	if (data) body.data = data;
 	// Deletes skip the trash with `permanent: true`; each deleted key's result carries its `trash` entry otherwise.
 	if (options.permanent) body.permanent = true;
-	return api.post<FlexBatchResult>(`/flex-objects/${type}/batch`, body);
+	// With `lang`, updates go into that translation (translatable fields only).
+	const params = langParam(options.lang);
+	if (Object.keys(params).length === 0) return api.post<FlexBatchResult>(`/flex-objects/${type}/batch`, body);
+	const { data: result } = await api.requestWithHeaders<FlexBatchResult>('POST', `/flex-objects/${type}/batch`, { body, params });
+	return result;
 }
 
 /**

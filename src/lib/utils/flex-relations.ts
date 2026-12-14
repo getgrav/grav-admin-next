@@ -553,8 +553,21 @@ export function findFormField<F extends { name: string; type?: string; fields?: 
 	return null;
 }
 
-/** Strip the read-only keys the API adds to an object, so they never go back on save. */
+/**
+ * Strip the read-only keys the API adds to an object, so they never go back on
+ * save. `_translations` is the stored overlay of a translatable collection: the
+ * API never returns or accepts it, and a stray copy must never be sent back.
+ */
 export function withoutServerKeys<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-	const { key: _key, __meta: _meta, __label: _label, __related: _related, __media: _media, __detail: _detail, ...rest } = obj;
+	const {
+		key: _key,
+		__meta: _meta,
+		__label: _label,
+		__related: _related,
+		__media: _media,
+		__detail: _detail,
+		_translations: _overlay,
+		...rest
+	} = obj;
 	return rest;
 }
