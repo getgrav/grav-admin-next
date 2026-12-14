@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	blueprintTranslatable,
 	createLanguageNote,
+	directoryTranslation,
 	ignoredFields,
 	isSharedField,
 	isTranslatablePath,
@@ -208,6 +209,23 @@ test('mergeListTranslation keeps what an earlier page taught', () => {
 		translatable: ['title'],
 	});
 	assert.deepEqual(mergeListTranslation(null, known), known);
+});
+
+test('directoryTranslation reads the metadata translate block, so an empty list still knows its languages', () => {
+	assert.deepEqual(directoryTranslation({ source: 'en', fields: ['title', 'notes'] }, ['en', 'fr', 'de']), {
+		languages: ['fr', 'de'],
+		source: 'en',
+		translatable: ['title', 'notes'],
+	});
+	// An older server, or a collection that isn't translatable, says nothing.
+	assert.equal(directoryTranslation(undefined, ['en', 'fr']), null);
+	assert.equal(directoryTranslation(null, ['en', 'fr']), null);
+	assert.equal(directoryTranslation({ source: 'en', fields: [] }, ['en', 'fr']), null);
+	assert.equal(directoryTranslation({ source: '', fields: ['title'] }, ['en', 'fr']), null);
+	// Rows on the page add to it.
+	const known = directoryTranslation({ source: 'en', fields: ['title'] }, ['en', 'fr']);
+	assert.deepEqual(mergeListTranslation(known, listTranslation([])), known);
+	assert.deepEqual(mergeListTranslation(known, listTranslation([{ __meta: { translations: { fr: 'partial', it: 'missing' } } }]))?.languages, ['fr', 'it']);
 });
 
 test('request params: lang only when valid, untranslated from the address bar', () => {

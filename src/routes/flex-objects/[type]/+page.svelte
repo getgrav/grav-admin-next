@@ -57,6 +57,7 @@
 		type FlexListState,
 	} from '$lib/utils/flex-list';
 	import {
+		directoryTranslation,
 		listLangParams,
 		listTranslation,
 		mergeListTranslation,
@@ -135,14 +136,21 @@
 	// for the content language and the server ignores it where it means nothing.
 	const multilingual = $derived(contentLang.enabled && contentLang.languages.length > 1);
 	const listLang = $derived(multilingual ? contentLang.activeLang : '');
+	const siteLangOrder = $derived(contentLang.languages.map((l) => l.code));
 	/** What the rows taught about the collection's languages; kept while the directory stays. */
-	let translationInfo = $state<ListTranslation | null>(null);
+	let rowTranslation = $state<ListTranslation | null>(null);
+	/**
+	 * The collection's languages: from the directory metadata (`translate`),
+	 * so the switcher, the Languages column and the Untranslated filter are
+	 * there on an empty list too, plus what the rows add. An older server
+	 * sends no `translate` block and the rows alone decide.
+	 */
+	const translationInfo = $derived(mergeListTranslation(directoryTranslation(directory?.translate, siteLangOrder), rowTranslation));
 	/** Only rows whose translation into this language isn't complete (`untranslated=`). */
 	let untranslated = $state('');
 	/** The list shows a translation: shared fields can't be changed here. */
 	const inTranslation = $derived(!!translationInfo && translationInfo.languages.includes(listLang));
 	/** Non-source languages in the site's order, for the badges and the Untranslated filter. */
-	const siteLangOrder = $derived(contentLang.languages.map((l) => l.code));
 	const translationLanguages = $derived.by(() => {
 		if (!translationInfo) return [];
 		const order = siteLangOrder;
@@ -413,7 +421,7 @@
 		unsupportedExtras = [];
 		// Relation filter labels belong to this directory's fields.
 		relationLabels = {};
-		translationInfo = null;
+		rowTranslation = null;
 		askedLabels.clear();
 		const requested = type;
 		try {
@@ -465,7 +473,7 @@
 			currentPage = settled.page;
 			if (settled.reloadAt !== null) return loadObjects();
 			data = result;
-			translationInfo = mergeListTranslation(translationInfo, listTranslation(result.objects));
+			rowTranslation = mergeListTranslation(rowTranslation, listTranslation(result.objects));
 			if (fieldsParam) {
 				const missing = missingExtras(result.objects, extraVisible);
 				if (missing.names.length > 0) {

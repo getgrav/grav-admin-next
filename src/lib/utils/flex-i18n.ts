@@ -270,6 +270,22 @@ export function listTranslation(rows: readonly Record<string, unknown>[]): ListT
 	return { languages: [...languages], source, translatable };
 }
 
+/**
+ * What the directory metadata says about the collection's languages
+ * (`translate: { source, fields }`), so the list shows its language tools
+ * before any row tells it, on an empty collection or an empty result too.
+ * `null` from an older server or a collection that isn't translatable.
+ */
+export function directoryTranslation(translate: unknown, siteLangs: readonly string[]): ListTranslation | null {
+	if (!isRecord(translate)) return null;
+	const fields = Array.isArray(translate.fields)
+		? translate.fields.filter((p): p is string => typeof p === 'string' && p !== '')
+		: [];
+	const source = typeof translate.source === 'string' && LANG_CODE.test(translate.source) ? translate.source : '';
+	if (fields.length === 0 || source === '') return null;
+	return { languages: siteLangs.filter((lang) => lang !== source && LANG_CODE.test(lang)), source, translatable: fields };
+}
+
 /** Keep what an earlier page taught about the collection when a later page has no rows to tell. */
 export function mergeListTranslation(known: ListTranslation | null, next: ListTranslation | null): ListTranslation | null {
 	if (!next) return known;
