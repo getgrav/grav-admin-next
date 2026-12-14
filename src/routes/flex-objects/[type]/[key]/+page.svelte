@@ -431,12 +431,16 @@
 	let removeOpen = $state(false);
 	let removing = $state(false);
 
+	/** Counts language requests, so one overtaken while its auto-save runs gives way. */
+	let langRequest = 0;
+
 	/**
 	 * Show the object in another language. The switcher stores the new
 	 * language before telling us; with unsaved changes it goes back to the
 	 * language on screen until the switch is confirmed.
 	 */
-	function requestLanguage(lang: string) {
+	async function requestLanguage(lang: string) {
+		const ticket = ++langRequest;
 		const current = translation?.language ?? '';
 		// Already on screen, with no answer for another language still out.
 		if (lang === current && !loadPending) {
@@ -444,12 +448,20 @@
 			return;
 		}
 		if (lang !== current && !loading && isDirty()) {
-			if (current) contentLang.setLanguage(current);
-			// The form stays in `current`: an answer for another language still out mustn't replace it.
-			cancelLoad();
-			pendingLang = lang;
-			confirmLangOpen = true;
-			return;
+			// With auto-save on, the edits are saved rather than asked about:
+			// a save due in a moment mustn't land behind the question.
+			if (prefs.autoSaveEnabled) {
+				await autoSave.forceSave();
+				if (ticket !== langRequest) return;
+			}
+			if (isDirty()) {
+				if (current) contentLang.setLanguage(current);
+				// The form stays in `current`: an answer for another language still out mustn't replace it.
+				cancelLoad();
+				pendingLang = lang;
+				confirmLangOpen = true;
+				return;
+			}
 		}
 		switchLanguage(lang);
 	}
