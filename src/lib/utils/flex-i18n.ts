@@ -128,8 +128,10 @@ function canonical(value: unknown): string {
 	return JSON.stringify(value) ?? 'null';
 }
 
+/** Empty for a translation: nothing there, or only spaces. Such a value means "not translated". */
 function isEmptyValue(value: unknown): boolean {
-	return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+	if (typeof value === 'string') return value.trim() === '';
+	return value === undefined || value === null || (Array.isArray(value) && value.length === 0);
 }
 
 /**
@@ -149,6 +151,26 @@ export function translationPatch(
 		const now = valueAt(data, path);
 		if (canonical(now) === canonical(valueAt(original, path))) continue;
 		setAt(out, path, isEmptyValue(now) ? '' : now);
+	}
+	return out;
+}
+
+/**
+ * The required-field errors that still block saving a translation. A shared
+ * field is locked and never sent, so it isn't the translation's to fill; an
+ * empty translatable field means "not translated" and falls back to the
+ * source value. What stays is a translatable value that is filled in but
+ * incomplete, such as a list row missing a required column.
+ */
+export function translationErrors(
+	errors: Record<string, string>,
+	data: Record<string, unknown>,
+	translatable: readonly string[],
+): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [path, message] of Object.entries(errors)) {
+		if (isSharedField(path, translatable) || isEmptyValue(valueAt(data, path))) continue;
+		out[path] = message;
 	}
 	return out;
 }

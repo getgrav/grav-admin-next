@@ -16,7 +16,7 @@
 	} from '$lib/api/endpoints/flexObjects';
 	import type { BlueprintSchema } from '$lib/api/endpoints/blueprints';
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
-	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
+	import { scrollToFirstError, validateFieldAt, validateRequiredFields, stableJson } from '$lib/utils/blueprint-validation';
 	import { renderFlexTitle } from '$lib/utils/flex-title';
 	import UnsavedChangesModal from '$lib/components/ui/UnsavedChangesModal.svelte';
 	import UnsavedIndicator from '$lib/components/ui/UnsavedIndicator.svelte';
@@ -34,6 +34,7 @@
 		readTranslation,
 		sourceHints,
 		translatedLangs,
+		translationErrors,
 		translationPatch,
 	} from '$lib/utils/flex-i18n';
 	import { contentLang } from '$lib/stores/contentLang.svelte';
@@ -262,7 +263,8 @@
 
 		// Re-check this field now it's been touched: flag it if a required field was
 		// cleared, clear the flag once it's filled again (admin2#34).
-		const err = blueprint ? validateFieldAt(blueprint.fields, path, newData) : null;
+		const found = blueprint ? validateFieldAt(blueprint.fields, path, newData) : null;
+		const err = found ? blockingErrors({ [path]: found }, newData)[path] : undefined;
 		if (err) {
 			validationErrors = { ...validationErrors, [path]: err };
 		} else if (validationErrors[path]) {
@@ -271,10 +273,21 @@
 		}
 	}
 
+	/**
+	 * The required-field errors that block a save. In a translation, a shared
+	 * field isn't the translator's to fill and a cleared translatable field
+	 * falls back to the source value, so neither blocks.
+	 */
+	function blockingErrors(errors: Record<string, string>, data: Record<string, unknown>): Record<string, string> {
+		return inTranslation && translation ? translationErrors(errors, data, translation.translatable) : errors;
+	}
+
 	async function handleSave() {
 		// Block the save if any required field is empty (admin2#30).
-		validationErrors = blueprint ? checkRequiredOrToast(blueprint.fields, configData) : {};
-		if (Object.keys(validationErrors).length > 0) {
+		validationErrors = blueprint ? blockingErrors(validateRequiredFields(blueprint.fields, configData), configData) : {};
+		const errorCount = Object.keys(validationErrors).length;
+		if (errorCount > 0) {
+			toast.error(i18n.t('ADMIN_NEXT.VALIDATION.FORM_HAS_ERRORS', { count: errorCount }));
 			scrollToFirstError();
 			return;
 		}

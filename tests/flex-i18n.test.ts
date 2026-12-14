@@ -19,6 +19,7 @@ import {
 	STATUS_STYLE,
 	statusBadges,
 	translatedLangs,
+	translationErrors,
 	translationPatch,
 } from '../src/lib/utils/flex-i18n.ts';
 import {
@@ -134,6 +135,19 @@ test('translationPatch sends a cleared field as an empty string and nothing when
 	assert.deepEqual(translationPatch({ ...original }, original, ['title', 'tags']), {});
 	// Key order inside a value is not a change.
 	assert.deepEqual(translationPatch({ meta: { b: 1, a: 2 } }, { meta: { a: 2, b: 1 } }, ['meta']), {});
+});
+
+test('translationPatch sends a field left blank with only spaces as not translated', () => {
+	assert.deepEqual(translationPatch({ title: '   ' }, { title: 'Widget bleu' }, ['title']), { title: '' });
+});
+
+test('translationErrors: a translation is never blocked by a shared field or a cleared translatable one', () => {
+	const t = ['title', 'notes', 'seo.description'];
+	const errors = { title: 'Title is required', price: 'Price is required', notes: 'Row 1 needs a label', 'seo.description': 'Required' };
+	// Shared `price` is locked and never sent; a cleared `title` falls back to the source value.
+	const data = { title: '', price: null, notes: [{ label: '' }], seo: { description: '  ' } };
+	assert.deepEqual(translationErrors(errors, data, t), { notes: 'Row 1 needs a label' });
+	assert.deepEqual(translationErrors({}, data, t), {});
 });
 
 test('ignoredFields reads the PATCH answer from meta, then __meta', () => {
