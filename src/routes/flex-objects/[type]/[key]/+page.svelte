@@ -9,6 +9,7 @@
 		getDirectories,
 		getDirectoryMetadata,
 		updateObject,
+		deleteTranslation,
 		getFlexBlueprint,
 		type FlexDirectoryInfo,
 		type FlexObject,
@@ -26,13 +27,26 @@
 	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
 	import { confirmFlexDelete, deleteFlexObject, explainDeleteError, trashSettingsFrom } from '$lib/stores/flexDelete.svelte';
 	import { normalizeRelated, normalizeRelations, withoutServerKeys } from '$lib/utils/flex-relations';
+	import {
+		isSharedField,
+		isTranslationView,
+		readTranslation,
+		sourceHints,
+		translatedLangs,
+		translationPatch,
+	} from '$lib/utils/flex-i18n';
+	import { contentLang } from '$lib/stores/contentLang.svelte';
+	import LanguageSwitcher from '$lib/components/ui/LanguageSwitcher.svelte';
+	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
+	import FlexPopover from '$lib/components/flex-objects/FlexPopover.svelte';
+	import { ApiRequestError } from '$lib/api/client';
 	import { toast } from 'svelte-sonner';
 	import { prefs, type FlexAfterSave } from '$lib/stores/preferences.svelte';
 	import { createAutoSaveManager } from '$lib/utils/auto-save.svelte';
 	import { createUnsavedGuard } from '$lib/utils/unsaved-guard.svelte';
 	import { invalidations } from '$lib/stores/invalidation.svelte';
-	import { onMount, setContext } from 'svelte';
-	import { Save, Loader2, AlertCircle, Trash2, Undo2 } from 'lucide-svelte';
+	import { onMount, setContext, untrack } from 'svelte';
+	import { Save, Loader2, AlertCircle, Trash2, Undo2, MoreHorizontal, Languages, Eraser } from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import { getObjectMedia, type MediaItem } from '$lib/api/endpoints/media';
 	import type { MediaSource, PageMediaContext } from '$lib/components/media/types';
@@ -84,6 +98,34 @@
 	let configData = $state<Record<string, unknown>>({});
 	let validationErrors = $state<Record<string, string>>({});
 	let originalJson = $state('{}');
+	/** The object's data as loaded, for the fields a translation save sends. */
+	let originalData: Record<string, unknown> = {};
+
+	// ── Languages (Flex Objects 2 Phase 5B) ───────────────────────────────
+	// A translatable collection reports its languages under `__meta`; an older
+	// server or a collection that doesn't opt in reports none, and nothing
+	// below shows.
+	const multilingual = $derived(contentLang.enabled && contentLang.languages.length > 1);
+	const translation = $derived(readTranslation(object?.__meta));
+	/** Shown in a language other than the source: shared fields are read-only, saves go to the translation. */
+	const inTranslation = $derived(isTranslationView(translation));
+	/** The source-language values, for the hint under each translatable field (translation view only). */
+	let sourceData = $state<Record<string, unknown> | null>(null);
+	const hints = $derived(inTranslation && translation ? sourceHints(sourceData, translation.translatable) : {});
+	const sourceName = $derived(translation ? contentLang.getLanguageName(translation.source) : '');
+	const viewName = $derived(translation ? contentLang.getLanguageName(translation.language) : '');
+	/** Whether this language has anything to remove. */
+	const canRemoveTranslation = $derived(
+		inTranslation && !!translation && translation.translations[translation.language] !== 'missing' && metadata?.can?.update !== false,
+	);
+	const lockedField = $derived(
+		inTranslation && translation ? (name: string) => isSharedField(name, translation.translatable) : undefined,
+	);
+
+	/** The language to ask the API for: the content language, on a site with more than one. */
+	function requestLang(): string | undefined {
+		return multilingual && contentLang.activeLang ? contentLang.activeLang : undefined;
+	}
 
 	// `_post_entries_save` is a UI choice, not object data - it is stripped before
 	// the object is sent to the API. Keeping it out of the dirty comparison stops
@@ -114,6 +156,7 @@
 		// the info panel, __label and __related for relations): none of them is
 		// object data, so they never go back on save or count as a change.
 		configData = structuredClone(withoutServerKeys(obj));
+		originalData = structuredClone(configData);
 		originalJson = stableJson(objectData(configData));
 		if (prefs.flexAfterSave) {
 			configData._post_entries_save = prefs.flexAfterSave;
@@ -130,11 +173,20 @@
 		error = '';
 		try {
 			const [objectResult, blueprintResult, dirs, meta] = await Promise.all([
-				getObject(type, key),
+				loadObject(),
 				getFlexBlueprint(type).catch(() => null),
 				getDirectories().catch(() => [] as FlexDirectoryInfo[]),
 				getDirectoryMetadata(type).catch(() => null),
 			]);
+
+			// A translation shows the source-language value under each translatable field.
+			const info = readTranslation(objectResult.object.__meta);
+			sourceData = null;
+			if (info && isTranslationView(info)) {
+				sourceData = await getObject(type, key, { lang: info.source })
+					.then((r) => withoutServerKeys(r.object))
+					.catch(() => null);
+			}
 
 			object = objectResult.object;
 			etag = objectResult.etag;
@@ -159,7 +211,24 @@
 		}
 	}
 
+	/**
+	 * The object in the content language. A server that refuses the language
+	 * (422: not one it supports) is asked again without it.
+	 */
+	async function loadObject() {
+		const lang = requestLang();
+		try {
+			return await getObject(type, key, { lang });
+		} catch (err) {
+			if (lang && err instanceof ApiRequestError && err.status === 422) return getObject(type, key);
+			throw err;
+		}
+	}
+
 	function handleBlueprintChange(path: string, value: unknown) {
+		// A translation never changes shared fields; a control that ignores
+		// `disabled` (or re-emits its value on mount) mustn't mark it changed.
+		if (inTranslation && translation && isSharedField(path, translation.translatable)) return;
 		const parts = path.split('.');
 		const newData = { ...configData };
 		let current: Record<string, unknown> = newData;
@@ -206,7 +275,15 @@
 		try {
 			// Strip UI-only fields before sending to API
 			const { _post_entries_save, ...saveData } = configData;
-			const result = await updateObject(type, key, saveData, etag);
+			// A translation sends only the translatable fields that changed, into
+			// that language: the form starts from values that may be the source's.
+			const lang = inTranslation && translation ? translation.language : undefined;
+			const body = lang && translation ? translationPatch(saveData, originalData, translation.translatable) : saveData;
+			if (lang && Object.keys(body).length === 0) {
+				originalJson = stableJson(objectData(configData));
+				return;
+			}
+			const result = await updateObject(type, key, body, etag, { lang });
 			object = result.object;
 			etag = result.etag;
 			populateForm(result.object);
@@ -275,12 +352,65 @@
 		}
 	}
 
-	const guard = createUnsavedGuard(() => {
+	function isDirty(): boolean {
 		if (prefs.autoSaveEnabled) {
 			return hasChanges || autoSave.saving || autoSave.undoStack.some((e) => !e.savedToServer);
 		}
 		return hasChanges;
-	});
+	}
+
+	const guard = createUnsavedGuard(isDirty);
+
+	// ── Language switch and Remove translation ──────────────────────────
+	let confirmLangOpen = $state(false);
+	let pendingLang = $state('');
+	let menuOpen = $state(false);
+	let removeOpen = $state(false);
+	let removing = $state(false);
+
+	/**
+	 * Show the object in another language. The switcher stores the new
+	 * language before telling us; with unsaved changes it goes back to the
+	 * language on screen until the switch is confirmed.
+	 */
+	function requestLanguage(lang: string) {
+		const current = translation?.language ?? '';
+		if (current && lang === current) {
+			contentLang.setLanguage(lang);
+			return;
+		}
+		if (isDirty()) {
+			if (current) contentLang.setLanguage(current);
+			pendingLang = lang;
+			confirmLangOpen = true;
+			return;
+		}
+		switchLanguage(lang);
+	}
+
+	function switchLanguage(lang: string) {
+		contentLang.setLanguage(lang);
+		autoSave.reset();
+		validationErrors = {};
+		loadData(true);
+	}
+
+	async function removeTranslation() {
+		if (!translation) return;
+		const lang = translation.language;
+		removing = true;
+		try {
+			await deleteTranslation(type, key, lang);
+			toast.success(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVED', { language: contentLang.getLanguageName(lang) }));
+			removeOpen = false;
+			autoSave.reset();
+			await loadData(true);
+		} catch (err) {
+			toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE_FAILED'));
+		} finally {
+			removing = false;
+		}
+	}
 
 	const autoSave = createAutoSaveManager({
 		save: handleSave,
@@ -299,10 +429,15 @@
 	});
 
 	$effect(() => {
+		// The first load waits for the content languages, so a translatable
+		// collection opens in the content language with one request.
+		if (!contentLang.loaded) return;
 		type;
 		key;
-		autoSave.reset();
-		loadData();
+		untrack(() => {
+			autoSave.reset();
+			loadData();
+		});
 	});
 
 	onMount(() => {
@@ -352,6 +487,9 @@
 					</div>
 
 					<div class="flex shrink-0 items-center gap-2">
+						{#if translation && multilingual}
+							<LanguageSwitcher compact translatedLangs={translatedLangs(translation)} onchange={requestLanguage} />
+						{/if}
 						<UnsavedIndicator
 							hasChanges={hasChanges}
 							saving={autoSave.saving}
@@ -385,6 +523,25 @@
 							{/if}
 							{i18n.t('ADMIN_NEXT.SAVE')}
 						</Button>
+						{#if canRemoveTranslation}
+							<FlexPopover
+								bind:open={menuOpen}
+								label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.MORE_ACTIONS')}
+								triggerClass="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+								panelClass="w-64 py-1"
+								disabled={removing || auth.demoMode}
+							>
+								{#snippet trigger()}<MoreHorizontal size={16} />{/snippet}
+								<button
+									type="button"
+									class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-destructive hover:bg-destructive/10"
+									onclick={() => { menuOpen = false; removeOpen = true; }}
+								>
+									<Eraser size={14} />
+									{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE', { language: viewName })}
+								</button>
+							</FlexPopover>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -414,9 +571,24 @@
 	{:else if object && blueprint}
 		<div class="flex-1 overflow-y-auto">
 			<div class="space-y-6 px-6 py-6">
+				{#if inTranslation && translation}
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" role="note">
+						<Languages size={15} class="shrink-0" />
+						<span class="min-w-0 flex-1">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.SHARED_HINT', { language: sourceName, current: viewName })}</span>
+						<button
+							type="button"
+							class="shrink-0 text-xs font-medium text-primary-text hover:underline"
+							onclick={() => requestLanguage(translation!.source)}
+						>
+							{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.EDIT_IN', { language: sourceName })}
+						</button>
+					</div>
+				{/if}
 				<BlueprintForm
 					fields={blueprint.fields}
 					data={configData}
+					{lockedField}
+					fieldNote={inTranslation ? sourceNote : undefined}
 					onchange={handleBlueprintChange}
 					oncommit={(path: string, value: unknown, oldValue: unknown) => {
 						if (path === '_post_entries_save') return;
@@ -432,4 +604,39 @@
 	{/if}
 </div>
 
+{#snippet sourceNote(name: string)}
+	{@const hint = hints[name]}
+	{#if hint}
+		<div class="mt-1.5 border-s-2 border-border ps-2 text-xs text-muted-foreground" data-source-hint>
+			{#if hint.long}
+				<details>
+					<summary class="cursor-pointer select-none font-medium hover:text-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.IN_SOURCE', { language: sourceName })}</summary>
+					<p class="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap break-words">{hint.text}</p>
+				</details>
+			{:else}
+				<p class="whitespace-pre-wrap break-words"><span class="font-medium">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.IN_SOURCE', { language: sourceName })}:</span> {hint.text}</p>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 <UnsavedChangesModal {guard} />
+
+<ConfirmModal
+	open={confirmLangOpen}
+	title={i18n.t('ADMIN_NEXT.UNSAVED_CHANGES')}
+	message={i18n.t('ADMIN_NEXT.UNSAVED_CHANGES_DIALOG.SWITCH_LANGUAGE_MESSAGE')}
+	confirmLabel={i18n.t('ADMIN_NEXT.UNSAVED_CHANGES_DIALOG.SWITCH_LANGUAGE')}
+	onconfirm={() => { confirmLangOpen = false; switchLanguage(pendingLang); }}
+	oncancel={() => { confirmLangOpen = false; }}
+/>
+
+<ConfirmModal
+	open={removeOpen}
+	variant="destructive"
+	title={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE_TITLE')}
+	message={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE_CONFIRM', { language: viewName, source: sourceName, title: editTitle })}
+	confirmLabel={removing ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVING') : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE_BUTTON')}
+	onconfirm={removeTranslation}
+	oncancel={() => { removeOpen = false; }}
+/>
