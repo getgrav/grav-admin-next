@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	blueprintTranslatable,
+	collectionTranslation,
 	createLanguageNote,
 	directoryTranslation,
 	ignoredFields,
@@ -18,6 +19,7 @@ import {
 	readUntranslated,
 	sourceHints,
 	STATUS_STYLE,
+	translatableFields,
 	statusBadges,
 	translatedLangs,
 	translationErrors,
@@ -226,6 +228,42 @@ test('directoryTranslation reads the metadata translate block, so an empty list 
 	const known = directoryTranslation({ source: 'en', fields: ['title'] }, ['en', 'fr']);
 	assert.deepEqual(mergeListTranslation(known, listTranslation([])), known);
 	assert.deepEqual(mergeListTranslation(known, listTranslation([{ __meta: { translations: { fr: 'partial', it: 'missing' } } }]))?.languages, ['fr', 'it']);
+});
+
+// Review round 2, finding 7: a caller who may read none of the translatable
+// fields (each behind a `security@` rule they fail) gets an empty field list
+// from the server. The list then shows no language tools, even though each
+// row still carries a status map.
+test('listTranslation skips rows that list no translatable field the caller may read', () => {
+	assert.equal(listTranslation([{ __meta: { translations: { fr: 'missing', de: 'missing' }, source_language: 'en', translatable: [] } }]), null);
+	// A row that doesn't list its fields at all (an older server) still counts.
+	assert.deepEqual(listTranslation([{ __meta: { translations: { fr: 'missing' } } }])?.languages, ['fr']);
+});
+
+test('collectionTranslation: the metadata translate block decides when the server sends one', () => {
+	const rows = { languages: ['fr', 'de'], source: 'en', translatable: ['title'] };
+	// Translatable for this caller: the metadata, plus what the rows add.
+	assert.deepEqual(collectionTranslation({ source: 'en', fields: ['title'] }, ['en', 'fr'], rows), {
+		languages: ['fr', 'de'],
+		source: 'en',
+		translatable: ['title'],
+	});
+	// Nothing this caller may translate: no language tools, whatever the rows say.
+	assert.equal(collectionTranslation({ source: 'en', fields: [] }, ['en', 'fr'], rows), null);
+	assert.equal(collectionTranslation({ source: 'en' }, ['en', 'fr'], rows), null);
+	// No block (an older server, metadata not loaded yet): the rows decide.
+	assert.equal(collectionTranslation(undefined, ['en', 'fr'], rows), rows);
+	assert.equal(collectionTranslation(null, ['en', 'fr'], rows), rows);
+	assert.equal(collectionTranslation(undefined, ['en', 'fr'], null), null);
+});
+
+test('translatableFields: the create screen trusts the metadata list, even an empty one', () => {
+	const blueprint = [{ name: 'title', type: 'text', translate: true }, { name: 'price', type: 'number' }];
+	assert.deepEqual(translatableFields({ source: 'en', fields: ['title'] }, blueprint), ['title']);
+	assert.deepEqual(translatableFields({ source: 'en', fields: [] }, blueprint), []);
+	// Without a translate block, the blueprint's translate: true hints stand in.
+	assert.deepEqual(translatableFields(undefined, blueprint), ['title']);
+	assert.deepEqual(translatableFields(null, blueprint), ['title']);
 });
 
 test('request params: lang only when valid, untranslated from the address bar', () => {

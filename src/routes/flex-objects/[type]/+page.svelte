@@ -57,7 +57,7 @@
 		type FlexListState,
 	} from '$lib/utils/flex-list';
 	import {
-		directoryTranslation,
+		collectionTranslation,
 		listLangParams,
 		listTranslation,
 		mergeListTranslation,
@@ -142,10 +142,11 @@
 	/**
 	 * The collection's languages: from the directory metadata (`translate`),
 	 * so the switcher, the Languages column and the Untranslated filter are
-	 * there on an empty list too, plus what the rows add. An older server
-	 * sends no `translate` block and the rows alone decide.
+	 * there on an empty list too, plus what the rows add. A block listing no
+	 * field the caller may read turns them off. An older server sends no
+	 * `translate` block and the rows alone decide.
 	 */
-	const translationInfo = $derived(mergeListTranslation(directoryTranslation(directory?.translate, siteLangOrder), rowTranslation));
+	const translationInfo = $derived(collectionTranslation(directory?.translate, siteLangOrder, rowTranslation));
 	/** Only rows whose translation into this language isn't complete (`untranslated=`). */
 	let untranslated = $state('');
 	/** The list shows a translation: shared fields can't be changed here. */

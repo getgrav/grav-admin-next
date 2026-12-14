@@ -258,6 +258,8 @@ export function listTranslation(rows: readonly Record<string, unknown>[]): ListT
 		if (!isRecord(meta)) continue;
 		const map = normalizeStatusMap(meta.translations);
 		if (!map) continue;
+		// A row listing no translatable field: none the caller may read, so nothing to translate.
+		if (Array.isArray(meta.translatable) && !meta.translatable.some((p) => typeof p === 'string' && p !== '')) continue;
 		found = true;
 		for (const lang of Object.keys(map)) languages.add(lang);
 		if (!source && typeof meta.source_language === 'string' && LANG_CODE.test(meta.source_language)) source = meta.source_language;
@@ -284,6 +286,22 @@ export function directoryTranslation(translate: unknown, siteLangs: readonly str
 	const source = typeof translate.source === 'string' && LANG_CODE.test(translate.source) ? translate.source : '';
 	if (fields.length === 0 || source === '') return null;
 	return { languages: siteLangs.filter((lang) => lang !== source && LANG_CODE.test(lang)), source, translatable: fields };
+}
+
+/**
+ * The list's language tools for this caller. A `translate` block in the
+ * directory metadata decides: with no field the caller may read, there is
+ * nothing to translate and the rows' status maps don't count. Without the
+ * block (an older server, or the metadata not loaded yet) the rows decide.
+ */
+export function collectionTranslation(
+	translate: unknown,
+	siteLangs: readonly string[],
+	rows: ListTranslation | null,
+): ListTranslation | null {
+	if (!isRecord(translate)) return rows;
+	const known = directoryTranslation(translate, siteLangs);
+	return known ? mergeListTranslation(known, rows) : null;
 }
 
 /** Keep what an earlier page taught about the collection when a later page has no rows to tell. */
@@ -350,6 +368,18 @@ export function blueprintTranslatable(fields: readonly FieldLike[] | null | unde
 	};
 	walk(fields ?? []);
 	return out;
+}
+
+/**
+ * The translatable fields of a collection for the create screen: the
+ * metadata's `translate.fields` when the server sends the block (an empty
+ * list means none the caller may read), else the blueprint's hints.
+ */
+export function translatableFields(translate: unknown, fields: readonly FieldLike[] | null | undefined): string[] {
+	if (isRecord(translate)) {
+		return Array.isArray(translate.fields) ? translate.fields.filter((p): p is string => typeof p === 'string' && p !== '') : [];
+	}
+	return blueprintTranslatable(fields);
 }
 
 /**

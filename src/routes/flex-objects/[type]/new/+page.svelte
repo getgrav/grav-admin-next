@@ -29,7 +29,7 @@
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
 	import { applyPrefill, findFormField, forwardRelationFor, normalizeRelations, parsePrefill } from '$lib/utils/flex-relations';
-	import { blueprintTranslatable, createLanguageNote } from '$lib/utils/flex-i18n';
+	import { createLanguageNote, translatableFields } from '$lib/utils/flex-i18n';
 	import { contentLang } from '$lib/stores/contentLang.svelte';
 
 	const type = $derived(page.params.type ?? '');
@@ -51,12 +51,13 @@
 	/**
 	 * A translatable collection (Flex Objects 2 Phase 5B) always creates in its
 	 * source language. When the content language is another one, say so.
-	 * Translatable fields come from the metadata when the server lists them,
-	 * else from the blueprint's `translate: true` hints.
+	 * Translatable fields come from the metadata when the server sends its
+	 * `translate` block (empty: none the caller may read, so no note), else
+	 * from the blueprint's `translate: true` hints.
 	 */
 	const languageNote = $derived.by(() => {
 		const declared = directory?.translate;
-		const translatable = declared?.fields?.length ? declared.fields : blueprintTranslatable(blueprint?.fields);
+		const translatable = translatableFields(declared, blueprint?.fields);
 		return createLanguageNote({
 			translatable,
 			activeLang: contentLang.activeLang,
