@@ -63,15 +63,24 @@ export function createAutoSaveManager(options: AutoSaveManagerOptions): AutoSave
 
 	const canUndo = $derived(undoStack.length > 0);
 
-	async function executeSave() {
-		if (saving) return;
+	/** The save that is running, if any. */
+	let inFlight: Promise<void> | null = null;
+
+	/** One save at a time: asked while one runs, it answers with that save. */
+	function executeSave(): Promise<void> {
+		inFlight ??= runSave().finally(() => { inFlight = null; });
+		return inFlight;
+	}
+
+	async function runSave() {
 		saving = true;
+		// Edits committed from here on aren't in what this save sends.
+		const upTo = nextId;
 		try {
 			await save();
 			lastSavedAt = Date.now();
-			// Mark all unsaved entries as saved
 			undoStack = undoStack.map(e =>
-				e.savedToServer ? e : { ...e, savedToServer: true }
+				e.savedToServer || e.id >= upTo ? e : { ...e, savedToServer: true }
 			);
 		} catch {
 			toast.error(i18n.t('ADMIN_NEXT.TOASTS.SAVE_FORM_FAILED', { form: formName }));
@@ -154,6 +163,11 @@ export function createAutoSaveManager(options: AutoSaveManagerOptions): AutoSave
 			undoStack = [...undoStack, ...pendingBatchEntries].slice(-50);
 			pendingBatchEntries = [];
 			if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
+		}
+		// A save already running: wait for it, then save only what it didn't hold.
+		if (inFlight) {
+			await inFlight;
+			if (!undoStack.some(e => !e.savedToServer)) return;
 		}
 		await executeSave();
 	}

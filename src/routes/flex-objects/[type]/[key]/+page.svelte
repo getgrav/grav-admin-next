@@ -306,7 +306,12 @@
 		return inTranslation && translation ? translationErrors(errors, data, translation.translatable) : errors;
 	}
 
-	async function handleSave() {
+	/**
+	 * `follow: false` for a save the user didn't ask for (an auto-save, the
+	 * save before a language switch): it stays on this screen whatever After
+	 * Save says.
+	 */
+	async function handleSave({ follow = true }: { follow?: boolean } = {}) {
 		// The form isn't on screen while it loads.
 		if (loading) return;
 		// Block the save if any required field is empty (admin2#30).
@@ -345,10 +350,10 @@
 			}
 			toast.success(i18n.t('ADMIN_NEXT.TOASTS.SAVED'));
 
-			if (afterSave === 'create-new') {
+			if (follow && afterSave === 'create-new') {
 				// "Save and start another" - previously a no-op on this screen.
 				goto(`${base}/flex-objects/${type}/new`);
-			} else if (afterSave === 'list') {
+			} else if (follow && afterSave === 'list') {
 				goto(`${base}/flex-objects/${type}`);
 			}
 		} catch (err: unknown) {
@@ -491,7 +496,7 @@
 	}
 
 	const autoSave = createAutoSaveManager({
-		save: handleSave,
+		save: () => handleSave({ follow: false }),
 		getValue: (path: string) => {
 			const parts = path.split('.');
 			let current: unknown = configData;
@@ -595,7 +600,7 @@
 								{i18n.t('ADMIN_NEXT.DELETE')}
 							</Button>
 						{/if}
-						<Button size="sm" onclick={handleSave} disabled={!hasChanges || saving || auth.demoMode}>
+						<Button size="sm" onclick={() => handleSave()} disabled={!hasChanges || saving || auth.demoMode}>
 							{#if saving}
 								<Loader2 size={14} class="me-1.5 animate-spin" />
 							{:else}
