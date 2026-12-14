@@ -26,11 +26,14 @@
 		canonicalJson,
 		clone,
 		duplicateField,
+		ensureTranslateSource,
 		fileChangedSince,
 		moveItem,
 		newField,
 		suggestLabel,
+		supportsTranslate,
 	} from '$lib/utils/flex-builder';
+	import { contentLang } from '$lib/stores/contentLang.svelte';
 	import { sidebarStore } from '$lib/stores/sidebar.svelte';
 	import { createUnsavedGuard } from '$lib/utils/unsaved-guard.svelte';
 	import { faIconClass } from '$lib/utils/fa-icon';
@@ -107,6 +110,10 @@
 		return list;
 	});
 	const titles = $derived(Object.fromEntries(directories.map((d) => [d.type, d.title])));
+	/** The site's languages for "Source language", when the server lets fields be translatable (Flex Objects 2 Phase 5B). */
+	const translateLanguages = $derived(
+		supportsTranslate(types) ? contentLang.languages.map((l) => ({ code: l.code, name: l.native_name || l.name || l.code })) : null,
+	);
 	const savedNameList = $derived(Object.keys(savedFields));
 	const storageNote = $derived(loaded?.notes.find((n) => n.code === 'storage'));
 	const otherNotes = $derived((loaded?.notes ?? []).filter((n) => n.code === 'disabled' || n.code === 'config_override'));
@@ -214,6 +221,8 @@
 		} else {
 			model.fields[index] = field;
 		}
+		// The first translatable field names the source language (the site's default).
+		ensureTranslateSource(model, contentLang.defaultLang || 'en');
 		flagged = flagged.filter((n) => n !== field.name);
 		sheet = null;
 		if (index === null) {
@@ -551,7 +560,7 @@
 			<div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
 				<!-- One column below lg: a new collection starts with its settings (title, type), an existing one with its fields. -->
 				<div class="lg:sticky lg:top-2 {isNew ? 'lg:order-2' : 'order-2'}">
-					<BuilderSettings bind:model={model} {isNew} storages={palette.storages} storageCommand={storageNote?.command ?? ''} {typeProblem} />
+					<BuilderSettings bind:model={model} {isNew} storages={palette.storages} storageCommand={storageNote?.command ?? ''} {typeProblem} languages={translateLanguages} />
 				</div>
 
 				<section class="rounded-xl border border-border bg-card lg:order-1" data-builder-fields>

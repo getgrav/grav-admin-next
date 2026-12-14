@@ -45,6 +45,11 @@ export interface BuilderField {
 	filter: boolean | null;
 	index: boolean | null;
 	relation: BuilderRelation | null;
+	/**
+	 * One value per language (Flex Objects 2 Phase 5B). Present only from a
+	 * server whose palette lists `translate` in the type's `props`.
+	 */
+	translate?: boolean | null;
 	/** A field type outside the palette: moved and removed, never edited. */
 	locked: boolean;
 	extra: Record<string, unknown>;
@@ -64,8 +69,18 @@ export interface BuilderModel {
 	export: boolean | null;
 	trash: BuilderTrash | null;
 	storage: string | null;
+	/**
+	 * The language the base data is written in, for a collection with
+	 * translatable fields (Flex Objects 2 Phase 5B): written as the top-level
+	 * `translate: { source }`. Absent from older servers.
+	 */
+	translate?: BuilderTranslate | null;
 	fields: BuilderField[];
 	extra: Record<string, unknown>;
+}
+
+export interface BuilderTranslate {
+	source: string | null;
 }
 
 export interface BuilderPaletteType {

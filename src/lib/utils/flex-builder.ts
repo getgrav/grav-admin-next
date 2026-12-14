@@ -11,7 +11,7 @@ import type { BuilderField, BuilderModel, BuilderPaletteType } from '$lib/api/en
 
 export const NAME_PATTERN = /^[a-z_][a-z0-9_]{0,63}$/;
 export const TYPE_PATTERN = /^[a-z][a-z0-9-]{1,47}$/;
-export const RESERVED_NAMES = ['key', 'storage_key', 'storage_timestamp', 'flex_key', 'created_timestamp', 'updated_timestamp', '__meta'];
+export const RESERVED_NAMES = ['key', 'storage_key', 'storage_timestamp', 'flex_key', 'created_timestamp', 'updated_timestamp', '__meta', '_translations'];
 
 /** Field types whose values are a fixed list of options. */
 export const CHOICE_TYPES = ['select', 'radio'];
@@ -88,6 +88,7 @@ export function newField(paletteType: BuilderPaletteType, name = ''): BuilderFie
 	const field = emptyField(name, paletteType.type);
 	if (paletteType.props.includes('options')) field.options = [];
 	if (paletteType.props.includes('relation')) field.relation = { to: '', multiple: false, on_delete: 'restrict', inverse: null };
+	if (paletteType.props.includes('translate')) field.translate = false;
 	return field;
 }
 
@@ -108,6 +109,7 @@ export function changeFieldType(field: BuilderField, paletteType: BuilderPalette
 	if (props.includes('search')) next.search = field.search;
 	if (props.includes('filter')) next.filter = field.filter;
 	if (props.includes('index')) next.index = field.index;
+	if (props.includes('translate') && field.translate !== undefined) next.translate = field.translate;
 	next.extra = { ...field.extra };
 	return next;
 }
@@ -151,7 +153,7 @@ function sortKeys(value: unknown): unknown {
 /** One problem the field sheet shows while typing: an i18n key under BUILDER.PROBLEM and its params. */
 export interface FieldProblem {
 	/** Which input it belongs to. */
-	on: 'name' | 'label' | 'options' | 'relation' | 'default';
+	on: 'name' | 'label' | 'options' | 'relation' | 'default' | 'translate';
 	key: string;
 	params?: Record<string, string | number>;
 	/** For options: which row. */
@@ -200,6 +202,11 @@ export function fieldProblems(field: BuilderField, props: string[], ctx: FieldCh
 		}
 	}
 
+	// Translated values can't be kept in the collection index (Flex Objects 2 Phase 5B).
+	if (props.includes('translate') && field.translate === true && field.index === true) {
+		problems.push({ on: 'translate', key: 'TRANSLATE_INDEX' });
+	}
+
 	if (field.type === 'relation' && field.relation) {
 		if (!field.relation.to) {
 			problems.push({ on: 'relation', key: 'RELATION_NO_TARGET' });
@@ -218,7 +225,7 @@ export function fieldProblems(field: BuilderField, props: string[], ctx: FieldCh
 
 /** A chip on a field row: what the field does in lists, search and filters. */
 export interface HintChip {
-	kind: 'link' | 'column' | 'search' | 'filter' | 'index' | 'relation' | 'required' | 'multiple';
+	kind: 'link' | 'column' | 'search' | 'filter' | 'index' | 'relation' | 'required' | 'multiple' | 'translate';
 	/** For a relation: the target's title. */
 	target?: string;
 }
@@ -237,7 +244,30 @@ export function hintChips(field: BuilderField, props: string[] | null, titles: R
 	if (props.includes('search') && field.search) chips.push({ kind: 'search' });
 	// Filtering is on unless switched off, so it gets no chip; `filterOff()` marks the exception.
 	if (props.includes('index') && field.index) chips.push({ kind: 'index' });
+	if (props.includes('translate') && field.translate) chips.push({ kind: 'translate' });
 	return chips;
+}
+
+// ── Translatable fields (Flex Objects 2 Phase 5B) ──────────────────────
+
+/** Whether the server lets any field type be translatable (its palette lists `translate`). */
+export function supportsTranslate(types: readonly BuilderPaletteType[]): boolean {
+	return types.some((t) => t.props.includes('translate'));
+}
+
+/** Whether any field of the model is translatable. */
+export function hasTranslatable(model: BuilderModel): boolean {
+	return model.fields.some((f) => !f.locked && f.translate === true);
+}
+
+/**
+ * Name the source language once a field becomes translatable, so changing
+ * the site's default language later doesn't relabel the stored data. A
+ * source already set is kept; with no translatable field nothing changes.
+ */
+export function ensureTranslateSource(model: BuilderModel, fallback: string): void {
+	if (!hasTranslatable(model) || model.translate?.source || !fallback) return;
+	model.translate = { ...(model.translate ?? {}), source: fallback };
 }
 
 /** Whether a field's filter hint is switched off (shown as a muted note on the row). */

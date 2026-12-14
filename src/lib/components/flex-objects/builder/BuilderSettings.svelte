@@ -2,7 +2,7 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { tick } from 'svelte';
 	import type { BuilderModel } from '$lib/api/endpoints/flexBuilder';
-	import { TYPE_PATTERN, insertAt, labelToken, typeFromTitle } from '$lib/utils/flex-builder';
+	import { TYPE_PATTERN, hasTranslatable, insertAt, labelToken, typeFromTitle } from '$lib/utils/flex-builder';
 	import InlineIconPicker from '$lib/components/ui/InlineIconPicker.svelte';
 	import CopyButton from '$lib/components/ui/CopyButton.svelte';
 	import SegmentedToggle from '$lib/components/ui/SegmentedToggle.svelte';
@@ -21,9 +21,23 @@
 		storageCommand?: string;
 		/** The type field is shown with a problem once the server or the user found one. */
 		typeProblem?: string;
+		/**
+		 * The site's languages for "Source language", when the server lets fields
+		 * be translatable (Flex Objects 2 Phase 5B); null hides it.
+		 */
+		languages?: { code: string; name: string }[] | null;
 	}
 
-	let { model = $bindable(), isNew, storages, storageCommand = '', typeProblem = '' }: Props = $props();
+	let { model = $bindable(), isNew, storages, storageCommand = '', typeProblem = '', languages = null }: Props = $props();
+
+	/** "Source language" shows once a field is translatable. */
+	const showSource = $derived(!!languages && hasTranslatable(model));
+	const sourceOptions = $derived.by(() => {
+		const list = [...(languages ?? [])];
+		const current = model.translate?.source;
+		if (current && !list.some((l) => l.code === current)) list.push({ code: current, name: current });
+		return list;
+	});
 
 	/** A new collection's type follows its title until the type is typed by hand. */
 	let typeFollowsTitle = $state(true);
@@ -225,6 +239,31 @@
 					<p id="bset-trash-days-help" class="mt-1 text-[0.6875rem] text-muted-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.TRASH_DAYS_HELP')}</p>
 				{/if}
 			</BuilderSwitch>
+
+			<!-- Source language (translatable fields) -->
+			{#if showSource}
+				<div class="py-2">
+					<label class="block text-sm font-medium text-foreground" for="bset-source-lang">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.SOURCE_LANGUAGE')}</label>
+					<div class="relative mt-1.5">
+						<select
+							id="bset-source-lang"
+							class="{fieldBase} h-9 w-full appearance-none pe-8"
+							value={model.translate?.source ?? ''}
+							aria-describedby="bset-source-lang-help"
+							onchange={(e) => (model.translate = { ...(model.translate ?? {}), source: (e.target as HTMLSelectElement).value || null })}
+						>
+							{#if !model.translate?.source}
+								<option value="">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.SOURCE_LANGUAGE_DEFAULT')}</option>
+							{/if}
+							{#each sourceOptions as lang (lang.code)}
+								<option value={lang.code}>{lang.name} ({lang.code})</option>
+							{/each}
+						</select>
+						<ChevronDown size={14} class="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+					</div>
+					<p id="bset-source-lang-help" class="mt-1 text-xs text-muted-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.SOURCE_LANGUAGE_HELP')}</p>
+				</div>
+			{/if}
 
 			<!-- Storage -->
 			<div class="py-2">

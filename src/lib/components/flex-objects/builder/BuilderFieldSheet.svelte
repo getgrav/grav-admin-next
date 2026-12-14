@@ -76,6 +76,7 @@
 			case 'RELATION_NO_TARGET': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.PROBLEM.RELATION_NO_TARGET');
 			case 'RELATION_REQUIRED_NULLIFY': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.PROBLEM.RELATION_REQUIRED_NULLIFY');
 			case 'RELATION_INVERSE_INVALID': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.PROBLEM.RELATION_INVERSE_INVALID');
+			case 'TRANSLATE_INDEX': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.PROBLEM.TRANSLATE_INDEX');
 			default: return p.key;
 		}
 	}
@@ -525,7 +526,7 @@
 			{/if}
 
 			<!-- Hints -->
-			{#if has('list') || has('search') || has('filter') || has('index')}
+			{#if has('list') || has('search') || has('filter') || has('index') || has('translate')}
 				<div class={sectionClass}>
 					<h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.SHEET.HINTS')}</h3>
 					{#if has('list')}
@@ -577,6 +578,19 @@
 							kept={draft.index === null ? KEPT : ''}
 							onchange={(v) => (draft.index = v)}
 						/>
+					{/if}
+					{#if has('translate')}
+						<BuilderSwitch
+							checked={draft.translate === true}
+							label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.HINT.TRANSLATE')}
+							help={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.HINT.TRANSLATE_HELP')}
+							kept={draft.translate === null ? KEPT : ''}
+							onchange={(v) => {
+								draft.translate = v;
+								touched.translate = true;
+							}}
+						/>
+						{@render problemList(problemsOn('translate'))}
 					{/if}
 				</div>
 			{/if}

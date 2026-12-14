@@ -85,6 +85,7 @@
 			case 'index': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.INDEX');
 			case 'multiple': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.MULTIPLE');
 			case 'relation': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.RELATION', { title: chip.target ?? '' });
+			case 'translate': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.TRANSLATE');
 			default: return chip.kind;
 		}
 	}
@@ -95,6 +96,7 @@
 			case 'column': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.COLUMN_TITLE');
 			case 'search': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.SEARCH_TITLE');
 			case 'index': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.INDEX_TITLE');
+			case 'translate': return i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BUILDER.CHIP.TRANSLATE_TITLE');
 			default: return '';
 		}
 	}
@@ -108,6 +110,7 @@
 		search: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
 		filter: 'bg-muted text-muted-foreground',
 		index: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+		translate: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
 	};
 
 	const menuItem = 'flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm transition-colors hover:bg-accent/50 disabled:pointer-events-none disabled:opacity-40';
