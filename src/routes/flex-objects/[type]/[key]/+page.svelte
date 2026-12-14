@@ -156,7 +156,7 @@
 		// the info panel, __label and __related for relations): none of them is
 		// object data, so they never go back on save or count as a change.
 		configData = structuredClone(withoutServerKeys(obj));
-		originalData = structuredClone(configData);
+		originalData = $state.snapshot(configData);
 		originalJson = stableJson(objectData(configData));
 		if (prefs.flexAfterSave) {
 			configData._post_entries_save = prefs.flexAfterSave;
