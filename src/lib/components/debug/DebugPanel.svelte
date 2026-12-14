@@ -241,7 +241,7 @@
 				{:else}
 					{#each debug.requests as req (req.id)}
 						<button
-							class="flex w-full items-center gap-2 border-b border-border/50 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+							class="flex w-full items-center gap-2 border-b border-border/50 px-3 py-1.5 text-start text-xs transition-colors hover:bg-accent"
 							onclick={() => select(req)}
 						>
 							<span class="w-12 shrink-0 font-mono font-semibold text-muted-foreground">{req.method}</span>
