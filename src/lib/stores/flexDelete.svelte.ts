@@ -97,9 +97,16 @@ export async function confirmFlexDelete(opts: {
 	checkReferences: boolean;
 	title?: string;
 	message?: string;
+	/**
+	 * A sentence put before the message of every step (plain, trash and
+	 * permanent), for what the caller needs said whichever the collection
+	 * uses: a translation view says the item goes in every language.
+	 */
+	note?: string;
 	trash?: TrashSettings | null;
 }): Promise<FlexDeleteChoice> {
 	const label = opts.label || opts.key;
+	const withNote = (message: string) => (opts.note ? `${opts.note} ${message}` : message);
 	let refs: Awaited<ReturnType<typeof getReferences>> = null;
 	if (opts.checkReferences) {
 		try {
@@ -128,7 +135,7 @@ export async function confirmFlexDelete(opts: {
 		// Cascaded items still go to their own collection's trash when it has one.
 		const ok = await dialogs.confirm({
 			title: opts.title ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_OBJECT'),
-			message: opts.message ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM'),
+			message: withNote(opts.message ?? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.DELETE_CONFIRM')),
 			items: referencesLines(refs, i18n.t, await cascadeTrash(refs)),
 			confirmLabel: i18n.t('ADMIN_NEXT.DELETE'),
 			cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
@@ -140,7 +147,7 @@ export async function confirmFlexDelete(opts: {
 	const trashLines = trashReferencesLines(refs, await cascadeTrash(refs), i18n);
 	const choice = await dialogs.choose({
 		title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_TITLE', { label }),
-		message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_MESSAGE', { days: trash.days }),
+		message: withNote(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_MESSAGE', { days: trash.days })),
 		items: trashLines,
 		confirmLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.MOVE_TO_TRASH'),
 		cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),
@@ -149,14 +156,15 @@ export async function confirmFlexDelete(opts: {
 	});
 	if (choice === 'confirm') return 'trash';
 	if (choice !== 'secondary') return false;
-	return (await confirmPermanentDelete({ title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_TITLE', { label }), items: plainLines })) ? 'permanent' : false;
+	return (await confirmPermanentDelete({ title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_TITLE', { label }), items: plainLines, note: opts.note })) ? 'permanent' : false;
 }
 
 /** The second step of "Delete permanently": a destructive confirmation that says the trash is skipped. */
-export function confirmPermanentDelete(opts: { title: string; items?: string[] }): Promise<boolean> {
+export function confirmPermanentDelete(opts: { title: string; items?: string[]; note?: string }): Promise<boolean> {
+	const message = i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_MESSAGE');
 	return dialogs.confirm({
 		title: opts.title,
-		message: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.PERMANENT_MESSAGE'),
+		message: opts.note ? `${opts.note} ${message}` : message,
 		items: opts.items ?? [],
 		confirmLabel: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.DELETE_PERMANENTLY'),
 		cancelLabel: i18n.t('ADMIN_NEXT.CANCEL'),

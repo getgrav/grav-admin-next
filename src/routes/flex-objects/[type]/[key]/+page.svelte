@@ -30,6 +30,7 @@
 	import {
 		isSharedField,
 		isTranslationView,
+		objectLanguages,
 		readTranslation,
 		sourceHints,
 		translatedLangs,
@@ -118,6 +119,13 @@
 	const canRemoveTranslation = $derived(
 		inTranslation && !!translation && translation.translations[translation.language] !== 'missing' && metadata?.can?.update !== false,
 	);
+	/**
+	 * In a translation view, deleting the item moves out of the toolbar into
+	 * the ⋯ menu as "Delete item in all languages": a red Delete next to a
+	 * French title reads as deleting the French version.
+	 */
+	const canDelete = $derived(metadata?.can?.delete !== false);
+	const showMoreMenu = $derived(inTranslation && (canRemoveTranslation || canDelete));
 	const lockedField = $derived(
 		inTranslation && translation ? (name: string) => isSharedField(name, translation.translatable) : undefined,
 	);
@@ -315,12 +323,19 @@
 		// With relations the confirmation says what else the delete changes,
 		// and a blocked delete explains itself instead of asking.
 		// In a collection with a trash it moves there, and the toast offers Undo.
+		const languages = inTranslation && translation ? objectLanguages(translation).map((code) => contentLang.getLanguageName(code)) : [];
 		const choice = await confirmFlexDelete({
 			type,
 			key,
 			label: editTitle,
 			checkReferences: relations !== null,
 			trash: metadata ? trashSettingsFrom(metadata) : undefined,
+			...(languages.length > 0
+				? {
+						title: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.DELETE_ALL_TITLE', { title: editTitle }),
+						note: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.DELETE_ALL_NOTE', { languages: languages.join(', '), current: viewName }),
+					}
+				: {}),
 		});
 		if (!choice) return;
 		deleting = true;
@@ -502,19 +517,21 @@
 								{i18n.t('ADMIN_NEXT.UNDO')}
 							</Button>
 						{/if}
-						<Button
-							variant="destructive"
-							size="sm"
-							onclick={requestDelete}
-							disabled={deleting || auth.demoMode}
-						>
-							{#if deleting}
-								<Loader2 size={14} class="me-1.5 animate-spin" />
-							{:else}
-								<Trash2 size={14} class="me-1.5" />
-							{/if}
-							{i18n.t('ADMIN_NEXT.DELETE')}
-						</Button>
+						{#if !inTranslation}
+							<Button
+								variant="destructive"
+								size="sm"
+								onclick={requestDelete}
+								disabled={deleting || auth.demoMode}
+							>
+								{#if deleting}
+									<Loader2 size={14} class="me-1.5 animate-spin" />
+								{:else}
+									<Trash2 size={14} class="me-1.5" />
+								{/if}
+								{i18n.t('ADMIN_NEXT.DELETE')}
+							</Button>
+						{/if}
 						<Button size="sm" onclick={handleSave} disabled={!hasChanges || saving || auth.demoMode}>
 							{#if saving}
 								<Loader2 size={14} class="me-1.5 animate-spin" />
@@ -523,23 +540,36 @@
 							{/if}
 							{i18n.t('ADMIN_NEXT.SAVE')}
 						</Button>
-						{#if canRemoveTranslation}
+						{#if showMoreMenu}
 							<FlexPopover
 								bind:open={menuOpen}
 								label={i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.MORE_ACTIONS')}
 								triggerClass="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
 								panelClass="w-64 py-1"
-								disabled={removing || auth.demoMode}
+								disabled={removing || deleting || auth.demoMode}
 							>
 								{#snippet trigger()}<MoreHorizontal size={16} />{/snippet}
-								<button
-									type="button"
-									class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-destructive hover:bg-destructive/10"
-									onclick={() => { menuOpen = false; removeOpen = true; }}
-								>
-									<Eraser size={14} />
-									{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE', { language: viewName })}
-								</button>
+								{#if canRemoveTranslation}
+									<button
+										type="button"
+										class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-destructive hover:bg-destructive/10"
+										onclick={() => { menuOpen = false; removeOpen = true; }}
+									>
+										<Eraser size={14} class="shrink-0" />
+										{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.REMOVE', { language: viewName })}
+									</button>
+								{/if}
+								{#if canDelete}
+									{#if canRemoveTranslation}<div class="my-1 border-t border-border" role="separator"></div>{/if}
+									<button
+										type="button"
+										class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-destructive hover:bg-destructive/10"
+										onclick={() => { menuOpen = false; requestDelete(); }}
+									>
+										<Trash2 size={14} class="shrink-0" />
+										{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.DELETE_ALL')}
+									</button>
+								{/if}
 							</FlexPopover>
 						{/if}
 					</div>
@@ -588,6 +618,7 @@
 					fields={blueprint.fields}
 					data={configData}
 					{lockedField}
+					lockedNote={inTranslation ? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.SHARED_FIELD', { language: sourceName }) : undefined}
 					fieldNote={inTranslation ? sourceNote : undefined}
 					onchange={handleBlueprintChange}
 					oncommit={(path: string, value: unknown, oldValue: unknown) => {

@@ -72,6 +72,11 @@ export function translatedLangs(info: FlexTranslationInfo): string[] {
 	return [info.source, ...Object.keys(info.translations).filter((lang) => info.translations[lang] !== 'missing')];
 }
 
+/** Every language the object is kept in, source first: what deleting the item takes with it. */
+export function objectLanguages(info: FlexTranslationInfo): string[] {
+	return [info.source, ...Object.keys(info.translations).filter((lang) => lang !== info.source)];
+}
+
 /** Whether a field path holds a translatable value: listed itself, or inside a listed field. */
 export function isTranslatablePath(path: string, translatable: readonly string[]): boolean {
 	return translatable.some((t) => path === t || path.startsWith(`${t}.`));

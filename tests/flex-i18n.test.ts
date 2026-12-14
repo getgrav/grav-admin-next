@@ -12,6 +12,7 @@ import {
 	listTranslation,
 	mergeListTranslation,
 	normalizeStatusMap,
+	objectLanguages,
 	readTranslation,
 	readUntranslated,
 	sourceHints,
@@ -81,6 +82,12 @@ test('normalizeStatusMap keeps known statuses only', () => {
 test('translatedLangs lists the source and every started translation for the switcher', () => {
 	const info = readTranslation(META)!;
 	assert.deepEqual(translatedLangs(info), ['en', 'fr', 'it']);
+});
+
+test('objectLanguages lists the source first and every other language, started or not', () => {
+	const info = readTranslation(META)!;
+	// `de` has no translation yet; it is still listed, since the item is deleted for it too.
+	assert.deepEqual(objectLanguages(info), ['en', 'fr', 'de', 'it']);
 });
 
 // ── Which fields a translation locks ──
