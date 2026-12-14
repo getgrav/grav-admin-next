@@ -25,10 +25,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import { toast } from 'svelte-sonner';
-	import { Loader2, Save, Plus } from 'lucide-svelte';
+	import { Loader2, Save, Plus, Languages } from 'lucide-svelte';
 	import DirectionalIcon from '$lib/components/ui/DirectionalIcon.svelte';
 	import { setFlexRelationContext } from '$lib/components/flex-objects/relation-context';
 	import { applyPrefill, findFormField, forwardRelationFor, normalizeRelations, parsePrefill } from '$lib/utils/flex-relations';
+	import { blueprintTranslatable, createLanguageNote } from '$lib/utils/flex-i18n';
+	import { contentLang } from '$lib/stores/contentLang.svelte';
 
 	const type = $derived(page.params.type ?? '');
 
@@ -45,6 +47,24 @@
 	const relations = $derived(normalizeRelations(directory?.relations));
 	const metaFields = $derived(Array.isArray(directory?.fields) ? directory.fields : null);
 	setFlexRelationContext(() => ({ relations, fields: metaFields, related: null }));
+
+	/**
+	 * A translatable collection (Flex Objects 2 Phase 5B) always creates in its
+	 * source language. When the content language is another one, say so.
+	 * Translatable fields come from the metadata when the server lists them,
+	 * else from the blueprint's `translate: true` hints.
+	 */
+	const languageNote = $derived.by(() => {
+		const declared = directory?.translate;
+		const translatable = declared?.fields?.length ? declared.fields : blueprintTranslatable(blueprint?.fields);
+		return createLanguageNote({
+			translatable,
+			activeLang: contentLang.activeLang,
+			source: declared?.source ?? null,
+			defaultLang: contentLang.defaultLang,
+			multilingual: contentLang.enabled && contentLang.languages.length > 1,
+		});
+	});
 
 	/**
 	 * Draft media (Flex Objects 2.0): when the directory keeps media per
@@ -349,6 +369,12 @@
 	{:else if blueprint}
 		<div class="flex-1 overflow-y-auto">
 			<div class="space-y-6 px-6 py-6">
+				{#if languageNote}
+					<div class="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" role="note">
+						<Languages size={15} class="mt-0.5 shrink-0" />
+						<span>{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.LANGUAGES.CREATE_NOTE', { language: contentLang.getLanguageName(languageNote.source), current: contentLang.getLanguageName(contentLang.activeLang) })}</span>
+					</div>
+				{/if}
 				<!-- A new draft remounts the form: the file fields' uploaders are set up once, for one draft. -->
 				{#key draftId}
 					<BlueprintForm
