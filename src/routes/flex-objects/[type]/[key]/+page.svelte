@@ -126,6 +126,8 @@
 	 * French title reads as deleting the French version.
 	 */
 	const canDelete = $derived(metadata?.can?.delete !== false);
+	/** Nothing loaded yet: the toolbar can't tell a source view from a translation, so Delete waits. */
+	const firstLoad = $derived(loading && !object);
 	const showMoreMenu = $derived(inTranslation && (canRemoveTranslation || canDelete));
 	const lockedField = $derived(
 		inTranslation && translation ? (name: string) => isSharedField(name, translation.translatable) : undefined,
@@ -566,7 +568,7 @@
 								{i18n.t('ADMIN_NEXT.UNDO')}
 							</Button>
 						{/if}
-						{#if !inTranslation}
+						{#if !inTranslation && !firstLoad}
 							<Button
 								variant="destructive"
 								size="sm"
