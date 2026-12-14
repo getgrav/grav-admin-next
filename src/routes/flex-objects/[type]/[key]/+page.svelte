@@ -173,11 +173,28 @@
 	}
 
 	/**
+	 * Counts loads. Only the latest one fills the form: a slower answer to an
+	 * earlier request (another language, a reload) is dropped, so the form,
+	 * its ETag and its language always come from the same answer.
+	 */
+	let loadSeq = 0;
+	/** A load is still out. */
+	let loadPending = false;
+
+	/** Drop the answer of a load still out: the form keeps what it shows. */
+	function cancelLoad() {
+		loadSeq++;
+		loadPending = false;
+	}
+
+	/**
 	 * `quiet` refetches without the spinner, so the form stays mounted: a change
 	 * made elsewhere refills it in place, keeping the scroll position and the
 	 * custom field that asked for it (admin2#197).
 	 */
 	async function loadData(quiet = false) {
+		const seq = ++loadSeq;
+		loadPending = true;
 		if (!quiet) loading = true;
 		error = '';
 		try {
@@ -190,13 +207,14 @@
 
 			// A translation shows the source-language value under each translatable field.
 			const info = readTranslation(objectResult.object.__meta);
-			sourceData = null;
-			if (info && isTranslationView(info)) {
-				sourceData = await getObject(type, key, { lang: info.source })
-					.then((r) => withoutServerKeys(r.object))
-					.catch(() => null);
-			}
+			const source = info && isTranslationView(info)
+				? await getObject(type, key, { lang: info.source })
+						.then((r) => withoutServerKeys(r.object))
+						.catch(() => null)
+				: null;
+			if (seq !== loadSeq) return;
 
+			sourceData = source;
 			object = objectResult.object;
 			etag = objectResult.etag;
 			blueprint = blueprintResult;
@@ -214,9 +232,13 @@
 					.catch(() => { /* no per-object media — fine */ });
 			}
 		} catch {
+			if (seq !== loadSeq) return;
 			error = `Failed to load object '${key}' from '${type}'.`;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) {
+				loading = false;
+				loadPending = false;
+			}
 		}
 	}
 
@@ -283,6 +305,8 @@
 	}
 
 	async function handleSave() {
+		// The form isn't on screen while it loads.
+		if (loading) return;
 		// Block the save if any required field is empty (admin2#30).
 		validationErrors = blueprint ? blockingErrors(validateRequiredFields(blueprint.fields, configData), configData) : {};
 		const errorCount = Object.keys(validationErrors).length;
@@ -293,6 +317,11 @@
 		}
 
 		saving = true;
+		// A load that overlaps the save (a language switch, a reload) may hold
+		// older data, or another language: then the form is asked for again
+		// instead of taking the save's answer.
+		const seq = loadSeq;
+		const overlapped = loadPending;
 		try {
 			// Strip UI-only fields before sending to API
 			const { _post_entries_save, ...saveData } = configData;
@@ -305,9 +334,13 @@
 				return;
 			}
 			const result = await updateObject(type, key, body, etag, { lang });
-			object = result.object;
-			etag = result.etag;
-			populateForm(result.object);
+			if (overlapped || loadPending || seq !== loadSeq) {
+				loadData(true);
+			} else {
+				object = result.object;
+				etag = result.etag;
+				populateForm(result.object);
+			}
 			toast.success(i18n.t('ADMIN_NEXT.TOASTS.SAVED'));
 
 			if (afterSave === 'create-new') {
@@ -403,12 +436,15 @@
 	 */
 	function requestLanguage(lang: string) {
 		const current = translation?.language ?? '';
-		if (current && lang === current) {
+		// Already on screen, with no answer for another language still out.
+		if (lang === current && !loadPending) {
 			contentLang.setLanguage(lang);
 			return;
 		}
-		if (isDirty()) {
+		if (lang !== current && !loading && isDirty()) {
 			if (current) contentLang.setLanguage(current);
+			// The form stays in `current`: an answer for another language still out mustn't replace it.
+			cancelLoad();
 			pendingLang = lang;
 			confirmLangOpen = true;
 			return;
@@ -475,7 +511,7 @@
 		}, {
 			// Skip self-echo: our own PATCH emits this same event before handleSave
 			// has cleared hasChanges, which would otherwise toast on every save.
-			dirtyGuard: () => saving || autoSave.saving,
+			dirtyGuard: () => saving || autoSave.saving || removing,
 		});
 		return () => {
 			unsub();
