@@ -3,6 +3,7 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import RelationPicker from '$lib/components/flex-objects/RelationPicker.svelte';
 	import RawField from './RawField.svelte';
+	import { formReadonly } from '../readonly';
 	import { getFlexRelationContext } from '$lib/components/flex-objects/relation-context';
 	import { forwardRelationFor, relationKeys, relationValue, stubLabels } from '$lib/utils/flex-relations';
 
@@ -24,6 +25,9 @@
 	}
 
 	let { field, value, onchange, error, controlId }: Props = $props();
+	// A read-only form, or a locked field: the picker's chips can be dragged
+	// and reached by the keyboard, which a disabled <fieldset> doesn't stop.
+	const readonlyCtx = formReadonly();
 
 	const ctx = getFlexRelationContext();
 	const context = $derived(ctx?.() ?? null);
@@ -58,7 +62,7 @@
 		options={hasOptions ? field.options : null}
 		{canSearch}
 		required={field.validate?.required === true}
-		disabled={field.disabled === true || field.readonly === true}
+		disabled={field.disabled === true || field.readonly === true || readonlyCtx()}
 		placeholder={field.placeholder ? i18n.tMaybe(field.placeholder) : undefined}
 		invalid={!!error}
 		inputId={controlId}

@@ -3,6 +3,7 @@
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { X } from 'lucide-svelte';
 	import FieldHelp from '../FieldHelp.svelte';
+	import { formReadonly } from '../readonly';
 
 	interface Props {
 		field: BlueprintField;
@@ -12,6 +13,9 @@
 	}
 
 	let { field, value, onchange, error }: Props = $props();
+	// In a read-only form (or a locked field) the chips lose their remove
+	// buttons: disabled, they would still look like they could be clicked.
+	const readonlyCtx = formReadonly();
 	const translateLabel = i18n.tMaybe;
 
 	function parseTags(val: unknown): string[] {
@@ -327,15 +331,17 @@
 							: 'bg-primary/15 text-primary-text'}"
 				>
 					{labelFor(tag)}
-					<button
-						type="button"
-						class="inline-flex items-center rounded-sm transition-colors
-							{selectedTagIndex === i ? 'text-primary-foreground/70 hover:text-primary-foreground' : 'text-primary-text/60 hover:text-primary-text'}"
-						onclick={(e) => { e.stopPropagation(); removeTag(i); }}
-						tabindex={-1}
-					>
-						<X size={12} />
-					</button>
+					{#if !readonlyCtx()}
+						<button
+							type="button"
+							class="inline-flex items-center rounded-sm transition-colors
+								{selectedTagIndex === i ? 'text-primary-foreground/70 hover:text-primary-foreground' : 'text-primary-text/60 hover:text-primary-text'}"
+							onclick={(e) => { e.stopPropagation(); removeTag(i); }}
+							tabindex={-1}
+						>
+							<X size={12} />
+						</button>
+					{/if}
 				</span>
 			{/each}
 			<input

@@ -5,6 +5,7 @@
 	import { ChevronsUpDown, GripVertical, Plus, X } from 'lucide-svelte';
 	import FieldHelp from '../FieldHelp.svelte';
 	import { arrayFieldRows } from '$lib/utils/array-field';
+	import { formReadonly } from '../readonly';
 
 	interface Props {
 		field: BlueprintField;
@@ -13,6 +14,9 @@
 	}
 
 	let { field, value, onchange }: Props = $props();
+	// A disabled <fieldset> doesn't stop a drag: in a read-only form (or a
+	// locked field) the grip isn't drawn and rows can't be reordered.
+	const readonlyCtx = formReadonly();
 	const translateLabel = i18n.tMaybe;
 
 	const valueOnly = field.value_only ?? false;
@@ -187,14 +191,16 @@
 				ondrop={() => handleDrop(index)}
 			>
 				<!-- Drag handle -->
-				<span
-					class="flex shrink-0 cursor-grab items-center text-muted-foreground/40 transition-colors group-hover:text-muted-foreground active:cursor-grabbing"
-					draggable="true"
-					ondragstart={(e) => handleDragStart(e, index)}
-					ondragend={handleDragEnd}
-				>
-					<GripVertical size={14} />
-				</span>
+				{#if !readonlyCtx()}
+					<span
+						class="flex shrink-0 cursor-grab items-center text-muted-foreground/40 transition-colors group-hover:text-muted-foreground active:cursor-grabbing"
+						draggable="true"
+						ondragstart={(e) => handleDragStart(e, index)}
+						ondragend={handleDragEnd}
+					>
+						<GripVertical size={14} />
+					</span>
+				{/if}
 
 				<!-- Key input (when not value_only) -->
 				{#if !valueOnly}
