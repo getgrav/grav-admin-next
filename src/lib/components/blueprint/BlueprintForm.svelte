@@ -5,7 +5,7 @@
 	import FieldRenderer from './FieldRenderer.svelte';
 	import { fieldMatches } from '$lib/utils/field-filter';
 	import { i18n } from '$lib/stores/i18n.svelte';
-	import { setFormReadonly } from './readonly';
+	import { setFieldLock, setFormReadonly, type FieldLock } from './readonly';
 
 	interface Props {
 		fields: BlueprintField[];
@@ -23,17 +23,27 @@
 		 * (admin2#209). The caller should also ignore `onchange`.
 		 */
 		readonly?: boolean;
+		/**
+		 * Fields drawn read-only in an otherwise editable form, by full field
+		 * name (a Flex translation locks the fields shared across languages).
+		 * The caller should also ignore `onchange` for them.
+		 */
+		lockedField?: FieldLock;
+		/** Drawn under every field's description, given the field's name (a Flex translation's source value). */
+		fieldNote?: Snippet<[string]>;
 	}
 
-	let { fields, data, onchange, oncommit, filter = '', errors = {}, notices = {}, readonly = false }: Props = $props();
+	let { fields, data, onchange, oncommit, filter = '', errors = {}, notices = {}, readonly = false, lockedField, fieldNote }: Props = $props();
 
 	setFormReadonly(() => readonly);
+	setFieldLock(() => lockedField ?? null);
 
 	// Expose validation errors to every descendant field (FieldRenderer reads
 	// this by field.name). Passing a getter keeps it reactive across updates.
 	setContext('blueprintErrors', () => errors);
 	// Same for the page's notices; FieldDescription draws them under their field.
 	setContext('fieldNotices', () => notices);
+	setContext('fieldNote', () => fieldNote ?? null);
 
 	/**
 	 * Normalize blueprint fields: adopt orphan siblings into bare sections.

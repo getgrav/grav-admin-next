@@ -24,3 +24,26 @@ export function formReadonly(): () => boolean {
 	const get = getContext<(() => boolean) | undefined>(KEY);
 	return get ?? (() => false);
 }
+
+/**
+ * Some fields of an editable form drawn read-only: a translation of a Flex
+ * object locks the fields shared across languages. BlueprintForm publishes a
+ * predicate on the field; each data field asks it once and hands its answer
+ * down as the read-only flag, so the fields inside it (list rows) follow
+ * without being asked again. Layout fields (tabs, sections, columns) pass the
+ * question on to their children.
+ */
+const LOCK_KEY = 'blueprintFieldLock';
+
+export type FieldLock = (name: string) => boolean;
+
+/** Publish the predicate (or null for none). Call during component init. */
+export function setFieldLock(get: () => FieldLock | null): void {
+	setContext(LOCK_KEY, get);
+}
+
+/** The predicate as a getter, null when no form above sets one. */
+export function fieldLock(): () => FieldLock | null {
+	const get = getContext<(() => FieldLock | null) | undefined>(LOCK_KEY);
+	return get ?? (() => null);
+}

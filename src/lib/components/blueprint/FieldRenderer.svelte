@@ -51,7 +51,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { getContext } from 'svelte';
 	import EditorLockNotice from '$lib/components/sync/EditorLockNotice.svelte';
-	import { formReadonly } from './readonly';
+	import { fieldLock, formReadonly, setFieldLock, setFormReadonly } from './readonly';
 
 	// Page editor publishes this when the peer writing the content uses a
 	// different editor than the one we'd use — see sync/editorLock.ts for
@@ -65,7 +65,10 @@
 	// are left alone so tabs, sections and list items still open, and their
 	// children are wrapped one by one instead.
 	const readonlyCtx = formReadonly();
-	const readOnly = $derived(readonlyCtx());
+	// Some fields of an editable form can be locked by name (a Flex
+	// translation's shared fields). A data field answers once and hands the
+	// answer down as the read-only flag; layout fields pass the question on.
+	const lockCtx = fieldLock();
 
 	// Resolve the user's preferred content editor if it's a registered custom field
 	const preferredEditor = $derived.by(() => {
@@ -93,6 +96,13 @@
 	}
 
 	let { field, value, onchange, oncommit, getValue, onFieldChange, onFieldCommit, filter = '', externalLabel = false, controlId, uniqueOptions, takenValues }: Props = $props();
+
+	const layoutTypes = new Set(['tabs', 'tab', 'section', 'fieldset', 'columns', 'column', 'conditional', 'elements', 'element', 'spacer', 'display']);
+	const isLayoutField = $derived(layoutTypes.has(field.type));
+	const lockedHere = $derived(!isLayoutField && !!field.name && !!lockCtx()?.(field.name));
+	const readOnly = $derived(readonlyCtx() || lockedHere);
+	setFormReadonly(() => readOnly);
+	setFieldLock(() => (isLayoutField ? lockCtx() : null));
 
 	// Per-component-instance unique id used to scope browser radio groups so
 	// radios inside list-field items don't collide across siblings. See

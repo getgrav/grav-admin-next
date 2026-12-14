@@ -35,6 +35,10 @@
 	// BlueprintForm's `notices` prop (a field name to a snippet).
 	const noticesCtx = getContext<(() => Record<string, Snippet>) | undefined>('fieldNotices');
 	const notice = $derived(noticesCtx?.()[field.name]);
+
+	// A note the page draws under every field, given its name (BlueprintForm's `fieldNote`).
+	const noteCtx = getContext<(() => Snippet<[string]> | null) | undefined>('fieldNote');
+	const note = $derived(noteCtx?.() ?? null);
 </script>
 
 {#if description}
@@ -44,4 +48,7 @@
 {/if}
 {#if notice}
 	{@render notice()}
+{/if}
+{#if note && field.name}
+	{@render note(field.name)}
 {/if}
