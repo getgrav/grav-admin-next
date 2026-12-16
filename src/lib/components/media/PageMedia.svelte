@@ -312,6 +312,8 @@
 		return pageMediaTags(route);
 	}
 
+	let destroyed = false;
+
 	/** `reuse` accepts a list fetched for the same source a moment ago. */
 	async function loadMedia(reuse = false) {
 		if (!resolvedBase) {
@@ -330,10 +332,15 @@
 			return;
 		}
 		try {
-			mediaItems = objectMode
+			const items = objectMode
 				? await getObjectMedia(base)
 				: await getPageMedia(route);
-			recentLists[base] = { items: $state.snapshot(mediaItems) as MediaItem[], at: Date.now() };
+			recentLists[base] = { items: structuredClone(items), at: Date.now() };
+			// The editor moved to another page or object while this loaded:
+			// handing it this list would put one page's files next to another
+			// page's form values, and file pickers clear values they can't find.
+			if (destroyed || base !== resolvedBase) return;
+			mediaItems = items;
 			onMediaChange?.(mediaItems);
 		} catch (err) {
 			console.error('[PageMedia] Failed to load media:', err);
@@ -624,6 +631,7 @@
 		// (or becomes) true. Calling loadMedia() here too double-fetches media
 		// whenever the route is already resolved at mount.
 		return () => {
+			destroyed = true;
 			uppy?.cancelAll();
 		};
 	});
