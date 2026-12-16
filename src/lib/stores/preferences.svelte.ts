@@ -250,7 +250,7 @@ function asColumnMap(value: unknown): Record<string, string[]> {
 
 /** An API older than the editor font preference sends nothing: monospace. */
 function asEditorFont(value: unknown): EditorFont {
-	return value === 'prose' ? 'prose' : 'mono';
+	return value === 'prose' || value === 'prose-wide' ? value : 'mono';
 }
 
 function asIdList(value: unknown): string[] {

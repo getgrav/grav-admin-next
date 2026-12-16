@@ -13,7 +13,7 @@ export type HelpMode = 'inline' | 'tooltip';
 export type EditorMode = 'normal' | 'expert';
 export type EditorKeymap = 'default' | 'vim';
 /** Markdown editor typeface: monospace, or the admin's own font at a reading size (admin2#243). */
-export type EditorFont = 'mono' | 'prose';
+export type EditorFont = 'mono' | 'prose' | 'prose-wide';
 export type LogoMode = 'default' | 'text' | 'custom';
 export type LogoVariant = 'light' | 'dark';
 /** Upload/delete variants: the two logo slots plus the custom favicon. */

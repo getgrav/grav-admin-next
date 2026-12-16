@@ -553,7 +553,8 @@
 							onchange={(v) => prefs.editorFont = v as EditorFont}
 							options={[
 								{ value: 'mono', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_MONO') },
-								{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') }
+								{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') },
+								{ value: 'prose-wide', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE_WIDE') }
 							]}
 						/>
 					</div>
@@ -1178,7 +1179,8 @@
 											onchange={(v) => siteDraft = { ...siteDraft, editorFont: v as EditorFont }}
 											options={[
 												{ value: 'mono', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_MONO') },
-												{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') }
+												{ value: 'prose', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE') },
+												{ value: 'prose-wide', label: i18n.t('ADMIN_NEXT.SETTINGS.EDITOR_FONT_PROSE_WIDE') }
 											]}
 										/>
 									</div>

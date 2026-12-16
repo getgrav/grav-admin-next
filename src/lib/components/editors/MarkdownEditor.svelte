@@ -335,6 +335,11 @@
 		'&': { fontSize: '1rem', fontFamily: 'var(--font-sans, ui-sans-serif, system-ui, sans-serif)' },
 		'.cm-content': { lineHeight: '1.75', maxWidth: '72ch', marginInline: 'auto', padding: '16px 0' },
 	});
+	// Prose, full width: the same type, using the whole width of the editor.
+	const proseWideFontTheme = EditorView.theme({
+		'&': { fontSize: '1rem', fontFamily: 'var(--font-sans, ui-sans-serif, system-ui, sans-serif)' },
+		'.cm-content': { lineHeight: '1.75', padding: '16px 0' },
+	});
 	// Inline code and fenced code stay monospace in prose mode. Any highlighter
 	// that isn't a fallback switches the fallback one off, so in light mode
 	// (where defaultHighlightStyle is the fallback) it is added again as a
@@ -413,9 +418,13 @@
 			dark ? oneDark : [],
 
 			// Typeface (admin2#243)
-			prefs.editorFont === 'prose'
-				? [proseFontTheme, proseCodeHighlighting, dark ? [] : defaultHighlighting]
-				: monoFontTheme,
+			prefs.editorFont === 'mono'
+				? monoFontTheme
+				: [
+						prefs.editorFont === 'prose-wide' ? proseWideFontTheme : proseFontTheme,
+						proseCodeHighlighting,
+						dark ? [] : defaultHighlighting,
+					],
 
 			// Plugin text highlights (admin2#243)
 			highlightCompartment.of(highlightExtensions),
@@ -1201,7 +1210,7 @@
 	     container-level handler inserted the markdown twice (getgrav/grav#4123). -->
 	<div
 		bind:this={editorContainer}
-		class={cn('markdown-editor-cm', prefs.editorFont === 'prose' && 'markdown-editor-prose', stickyToolbar && 'rounded-b-md')}
+		class={cn('markdown-editor-cm', prefs.editorFont !== 'mono' && 'markdown-editor-prose', stickyToolbar && 'rounded-b-md')}
 		dir="ltr"
 		role="presentation"
 		onmousedown={focusFromDeadZone}
