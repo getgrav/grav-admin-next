@@ -45,7 +45,7 @@
 				access: Object.keys(access).length > 0 ? access : undefined,
 			});
 			toast.success(i18n.t('ADMIN_NEXT.TOASTS.USER_CREATED', { username }));
-			goto(`${base}/users/${username}`);
+			goto(`${base}/users/${encodeURIComponent(username)}`);
 		} catch (err: unknown) {
 			const message = err && typeof err === 'object' && 'message' in err
 				? (err as { message: string }).message

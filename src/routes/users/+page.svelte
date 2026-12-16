@@ -239,7 +239,7 @@
 	}
 
 	function openUserEdit(username: string) {
-		goto(`${base}/users/${username}`);
+		goto(`${base}/users/${encodeURIComponent(username)}`);
 	}
 
 	function requestDelete(username: string) {
@@ -565,7 +565,7 @@
 							{#if canEditUsers}
 								<a
 									class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-									href="{base}/users/{user.username}"
+									href="{base}/users/{encodeURIComponent(user.username)}"
 									onclick={(e) => {
 										e.stopPropagation();
 										if (isModifiedClick(e)) return;

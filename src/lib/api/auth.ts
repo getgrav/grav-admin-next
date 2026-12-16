@@ -76,7 +76,7 @@ async function finalizeLogin(data: TokenResponse, fallbackSubject: string): Prom
 
 	// Fallback: fetch user profile separately (older API without user block)
 	try {
-		const profile = await api.get<UserProfile>(`/users/${sub}`);
+		const profile = await api.get<UserProfile>(`/users/${encodeURIComponent(sub)}`);
 		auth.setUser(
 			sub,
 			profile.fullname || sub,

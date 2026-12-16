@@ -147,7 +147,7 @@
 					<td class="px-4 py-2">
 						<a
 							class="inline-flex items-center gap-2 text-primary-text hover:underline"
-							href="{base}/users/{user.username}"
+							href="{base}/users/{encodeURIComponent(user.username)}"
 							onclick={linkClick(() => onEdit(user.username))}
 						>
 							<img
