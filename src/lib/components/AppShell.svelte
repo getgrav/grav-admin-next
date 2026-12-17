@@ -313,7 +313,7 @@
 		<!-- User profile -->
 		<div class="border-t border-sidebar-border px-2 py-2">
 			{#if collapsed}
-				<a href="{base}/users/{auth.username}" class="flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-sidebar-accent" title={auth.fullname || auth.username}>
+				<a href="{base}/users/{encodeURIComponent(auth.username)}" class="flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-sidebar-accent" title={auth.fullname || auth.username}>
 					<img
 						src={avatarSrc}
 						alt={auth.fullname || auth.username}
@@ -323,7 +323,7 @@
 				</a>
 			{:else}
 				<div class="flex items-center gap-2.5 rounded-md px-2 py-1.5">
-					<a href="{base}/users/{auth.username}" class="shrink-0">
+					<a href="{base}/users/{encodeURIComponent(auth.username)}" class="shrink-0">
 						<img
 							src={avatarSrc}
 							alt={auth.fullname || auth.username}
@@ -332,7 +332,7 @@
 						/>
 					</a>
 					<div class="min-w-0 flex-1">
-						<a href="{base}/users/{auth.username}" class="block truncate text-[0.8125rem] font-medium text-foreground hover:underline">
+						<a href="{base}/users/{encodeURIComponent(auth.username)}" class="block truncate text-[0.8125rem] font-medium text-foreground hover:underline">
 							{auth.fullname || auth.username}
 						</a>
 					</div>

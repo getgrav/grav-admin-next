@@ -39,7 +39,7 @@
 		{@html i18n.tHtml(expert ? 'ADMIN_NEXT.SYNC.EDITOR_LOCK_NOTICE.LOCKED_EXPERT' : 'ADMIN_NEXT.SYNC.EDITOR_LOCK_NOTICE.LOCKED', {
 			owner: ownerName,
 			editor: ownerLabel,
-			href: `${base}/users/${auth.username}`,
+			href: `${base}/users/${encodeURIComponent(auth.username)}`,
 		})}
 	</p>
 </div>

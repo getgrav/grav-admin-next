@@ -1,4 +1,5 @@
 import { api } from '../client';
+import { base } from '$app/paths';
 import { extractEtag } from '$lib/utils/etag';
 import type { IconSpec } from '$lib/utils/icon-spec';
 import type { PasskeyCreationOptionsJSON, PasskeyCredentialJSON, PasskeyStart } from '$lib/utils/webauthn';
@@ -224,7 +225,11 @@ export async function getUserRowActions(): Promise<UserRowAction[]> {
  * client-side hint.
  */
 export async function executeUserRowAction(username: string, id: string): Promise<UserRowActionResult> {
-	return api.post<UserRowActionResult>(`/users/${username}/row-action`, { id });
+	// The admin's own URL, so an action that emails a link (Send Password
+	// Reset) can point it at this Admin2 rather than the site's front end.
+	const body: Record<string, unknown> = { id };
+	if (typeof window !== 'undefined') body.admin_base_url = window.location.origin + base;
+	return api.post<UserRowActionResult>(`/users/${encodeURIComponent(username)}/row-action`, body);
 }
 
 /**
@@ -258,7 +263,7 @@ export async function getUsers(page = 1, perPage = 20, filters: UserListFilters 
 }
 
 export async function getUser(username: string): Promise<{ user: UserInfo; etag: string }> {
-	const { data, headers } = await api.requestRaw<UserInfo>('GET', `/users/${username}`);
+	const { data, headers } = await api.requestRaw<UserInfo>('GET', `/users/${encodeURIComponent(username)}`);
 	return {
 		user: data,
 		etag: extractEtag(headers),
@@ -284,7 +289,7 @@ export async function updateUser(
 ): Promise<{ user: UserInfo; etag: string; meta?: unknown }> {
 	const headers: Record<string, string> = {};
 	if (etag) headers['If-Match'] = `"${etag}"`;
-	const result = await api.requestRaw<UserInfo>('PATCH', `/users/${username}`, {
+	const result = await api.requestRaw<UserInfo>('PATCH', `/users/${encodeURIComponent(username)}`, {
 		body: data,
 		headers,
 	});
@@ -303,7 +308,7 @@ export async function updateUser(
 export async function cancelEmailChange(
 	username: string,
 ): Promise<{ user: UserInfo; etag: string; meta?: unknown }> {
-	const result = await api.requestRaw<UserInfo>('DELETE', `/users/${username}/email-change`);
+	const result = await api.requestRaw<UserInfo>('DELETE', `/users/${encodeURIComponent(username)}/email-change`);
 	return { user: result.data, etag: extractEtag(result.headers), meta: result.meta };
 }
 
@@ -311,22 +316,22 @@ export async function cancelEmailChange(
 export async function resendEmailChange(
 	username: string,
 ): Promise<{ user: UserInfo; etag: string; meta?: unknown }> {
-	const result = await api.requestRaw<UserInfo>('POST', `/users/${username}/email-change/resend`);
+	const result = await api.requestRaw<UserInfo>('POST', `/users/${encodeURIComponent(username)}/email-change/resend`);
 	return { user: result.data, etag: extractEtag(result.headers), meta: result.meta };
 }
 
 export async function deleteUser(username: string): Promise<void> {
-	await api.delete(`/users/${username}`);
+	await api.delete(`/users/${encodeURIComponent(username)}`);
 }
 
 export async function uploadAvatar(username: string, file: File): Promise<UserInfo> {
-	return api.uploadFile<UserInfo>(`/users/${username}/avatar`, file, {
+	return api.uploadFile<UserInfo>(`/users/${encodeURIComponent(username)}/avatar`, file, {
 		fieldName: 'avatar',
 	});
 }
 
 export async function deleteAvatar(username: string): Promise<UserInfo> {
-	return api.delete<UserInfo>(`/users/${username}/avatar`);
+	return api.delete<UserInfo>(`/users/${encodeURIComponent(username)}/avatar`);
 }
 
 export interface TwoFactorData {
@@ -340,17 +345,17 @@ export interface TwoFactorData {
  * code for it is verified.
  */
 export async function generate2fa(username: string, code?: string): Promise<TwoFactorData> {
-	return api.post<TwoFactorData>(`/users/${username}/2fa`, code ? { code } : undefined);
+	return api.post<TwoFactorData>(`/users/${encodeURIComponent(username)}/2fa`, code ? { code } : undefined);
 }
 
 export async function enable2fa(username: string, code: string): Promise<{ twofa_enabled: true }> {
-	return api.post<{ twofa_enabled: true }>(`/users/${username}/2fa/enable`, { code });
+	return api.post<{ twofa_enabled: true }>(`/users/${encodeURIComponent(username)}/2fa/enable`, { code });
 }
 
 export async function disable2fa(username: string, code?: string): Promise<{ twofa_enabled: false }> {
 	const body: Record<string, string> = {};
 	if (code) body.code = code;
-	return api.post<{ twofa_enabled: false }>(`/users/${username}/2fa/disable`, body);
+	return api.post<{ twofa_enabled: false }>(`/users/${encodeURIComponent(username)}/2fa/disable`, body);
 }
 
 // --- Passkeys ---
@@ -381,7 +386,7 @@ export interface PasskeyList {
 export type PasskeyProof = { current_password: string } | { code: string } | Record<string, never>;
 
 export async function getPasskeys(username: string): Promise<PasskeyList> {
-	const data = await api.get<Partial<PasskeyList>>(`/users/${username}/passkeys`);
+	const data = await api.get<Partial<PasskeyList>>(`/users/${encodeURIComponent(username)}/passkeys`);
 	return {
 		enabled: data?.enabled === true,
 		proof: data?.proof === 'password' || data?.proof === 'code' || data?.proof === 'unavailable' ? data.proof : null,
@@ -401,7 +406,7 @@ export async function startAddPasskey(
 ): Promise<PasskeyStart<PasskeyCreationOptionsJSON>> {
 	const { data } = await api.requestRaw<PasskeyStart<PasskeyCreationOptionsJSON>>(
 		'POST',
-		`/users/${username}/passkeys/options`,
+		`/users/${encodeURIComponent(username)}/passkeys/options`,
 		{ body: proof },
 	);
 	return data;
@@ -413,7 +418,7 @@ export async function finishAddPasskey(
 	ticket: string,
 	credential: PasskeyCredentialJSON,
 ): Promise<PasskeyInfo> {
-	const { data } = await api.requestRaw<PasskeyInfo>('POST', `/users/${username}/passkeys`, {
+	const { data } = await api.requestRaw<PasskeyInfo>('POST', `/users/${encodeURIComponent(username)}/passkeys`, {
 		body: { ticket, credential },
 	});
 	return data;
@@ -423,7 +428,7 @@ export async function finishAddPasskey(
 export async function renamePasskey(username: string, id: string, name: string): Promise<{ id: string; name: string }> {
 	const { data } = await api.requestRaw<{ id: string; name: string }>(
 		'PATCH',
-		`/users/${username}/passkeys/${encodeURIComponent(id)}`,
+		`/users/${encodeURIComponent(username)}/passkeys/${encodeURIComponent(id)}`,
 		{ body: { name } },
 	);
 	return data;
@@ -434,7 +439,7 @@ export async function renamePasskey(username: string, id: string, name: string):
  * else's (a lost device) takes api.users.write and no proof.
  */
 export async function removePasskey(username: string, id: string, proof: PasskeyProof = {}): Promise<void> {
-	await api.requestRaw('DELETE', `/users/${username}/passkeys/${encodeURIComponent(id)}`, { body: proof });
+	await api.requestRaw('DELETE', `/users/${encodeURIComponent(username)}/passkeys/${encodeURIComponent(id)}`, { body: proof });
 }
 
 // --- API Keys ---
@@ -455,7 +460,7 @@ export interface ApiKeyCreated extends ApiKeyInfo {
 }
 
 export async function getApiKeys(username: string): Promise<ApiKeyInfo[]> {
-	return api.get<ApiKeyInfo[]>(`/users/${username}/api-keys`);
+	return api.get<ApiKeyInfo[]>(`/users/${encodeURIComponent(username)}/api-keys`);
 }
 
 export async function createApiKey(
@@ -465,9 +470,9 @@ export async function createApiKey(
 ): Promise<ApiKeyCreated> {
 	const body: Record<string, unknown> = { name };
 	if (expiryDays && expiryDays > 0) body.expiry_days = expiryDays;
-	return api.post<ApiKeyCreated>(`/users/${username}/api-keys`, body);
+	return api.post<ApiKeyCreated>(`/users/${encodeURIComponent(username)}/api-keys`, body);
 }
 
 export async function deleteApiKey(username: string, keyId: string): Promise<void> {
-	await api.delete(`/users/${username}/api-keys/${keyId}`);
+	await api.delete(`/users/${encodeURIComponent(username)}/api-keys/${keyId}`);
 }

@@ -72,6 +72,10 @@
 
 	// Shared reactive media list — PageMedia writes it, File/FilePicker fields read it.
 	let objectMediaItems = $state<MediaItem[]>([]);
+	// The object the media list belongs to; emptied when moving to another
+	// object so its file pickers never check their values against the
+	// previous object's files (they would clear and count as edits).
+	let objectMediaKey = '';
 	setContext('pageMediaItems', {
 		get items() { return objectMediaItems; },
 		update(items: MediaItem[]) { objectMediaItems = items; },
@@ -199,6 +203,11 @@
 		loadPending = true;
 		if (!quiet) loading = true;
 		error = '';
+		const mediaKey = `${type}/${key}`;
+		if (objectMediaKey !== mediaKey) {
+			objectMediaItems = [];
+			objectMediaKey = mediaKey;
+		}
 		try {
 			const [objectResult, blueprintResult, dirs, meta] = await Promise.all([
 				loadObject(),
@@ -230,7 +239,7 @@
 			// we can safely ignore.
 			if (type && key) {
 				getObjectMedia(`flex-objects/${type}/${key}`)
-					.then((items) => { objectMediaItems = items; })
+					.then((items) => { if (objectMediaKey === mediaKey) objectMediaItems = items; })
 					.catch(() => { /* no per-object media — fine */ });
 			}
 		} catch {

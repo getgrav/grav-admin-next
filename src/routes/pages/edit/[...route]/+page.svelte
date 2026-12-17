@@ -85,6 +85,11 @@
 	// Shared reactive media list — PageMedia writes to it, FilePickerField reads from it
 	let pageMediaItems = $state<MediaItem[]>([]);
 	function updatePageMedia(items: MediaItem[]) { pageMediaItems = items; }
+	// The page the media list belongs to. Moving to another page (the arrow
+	// pad, a link) empties the list before that page's values arrive: a file
+	// picker clears any value missing from the list, so the previous page's
+	// files would blank every picker on the new page and mark it changed.
+	let pageMediaRoute = '';
 
 	// Provide page route to child components (used by PageMedia field, etc.)
 	setContext('pageRoute', () => route);
@@ -1321,6 +1326,10 @@
 	async function loadPage(lang?: string) {
 		const gen = ++loadGeneration;
 		loading = true;
+		if (pageMediaRoute !== route) {
+			pageMediaItems = [];
+			pageMediaRoute = route;
+		}
 		error = '';
 		accessDenied = false;
 		try {
