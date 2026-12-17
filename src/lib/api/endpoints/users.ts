@@ -1,4 +1,5 @@
 import { api } from '../client';
+import { base } from '$app/paths';
 import { extractEtag } from '$lib/utils/etag';
 import type { IconSpec } from '$lib/utils/icon-spec';
 import type { PasskeyCreationOptionsJSON, PasskeyCredentialJSON, PasskeyStart } from '$lib/utils/webauthn';
@@ -224,7 +225,11 @@ export async function getUserRowActions(): Promise<UserRowAction[]> {
  * client-side hint.
  */
 export async function executeUserRowAction(username: string, id: string): Promise<UserRowActionResult> {
-	return api.post<UserRowActionResult>(`/users/${encodeURIComponent(username)}/row-action`, { id });
+	// The admin's own URL, so an action that emails a link (Send Password
+	// Reset) can point it at this Admin2 rather than the site's front end.
+	const body: Record<string, unknown> = { id };
+	if (typeof window !== 'undefined') body.admin_base_url = window.location.origin + base;
+	return api.post<UserRowActionResult>(`/users/${encodeURIComponent(username)}/row-action`, body);
 }
 
 /**
