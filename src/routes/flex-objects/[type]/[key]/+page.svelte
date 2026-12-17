@@ -17,6 +17,7 @@
 	import type { BlueprintSchema } from '$lib/api/endpoints/blueprints';
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { scrollToFirstError, validateFieldAt, validateRequiredFields, stableJson } from '$lib/utils/blueprint-validation';
+	import { apiFieldErrors } from '$lib/utils/api-field-errors';
 	import { renderFlexTitle } from '$lib/utils/flex-title';
 	import UnsavedChangesModal from '$lib/components/ui/UnsavedChangesModal.svelte';
 	import UnsavedIndicator from '$lib/components/ui/UnsavedIndicator.svelte';
@@ -374,7 +375,14 @@
 			) {
 				toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.OBJECT_WAS_MODIFIED_ELSEWHERE_PLEASE'));
 			} else {
-				toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_SAVE'));
+				// What the API says is wrong (a validation rule, a plugin refusing the
+				// save), as the create page shows it, and next to the fields it names.
+				const fields = apiFieldErrors(err);
+				if (Object.keys(fields).length > 0) {
+					validationErrors = { ...validationErrors, ...fields };
+					scrollToFirstError();
+				}
+				toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_SAVE'));
 			}
 		} finally {
 			saving = false;
@@ -405,7 +413,7 @@
 			await deleteFlexObject(type, key, editTitle || key, choice, metadata?.can ? { canRestore: metadata.can.create } : {});
 			goto(`${base}/flex-objects/${type}`);
 		} catch (err) {
-			if (!explainDeleteError(err, editTitle)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+			if (!explainDeleteError(err, editTitle)) toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
 			deleting = false;
 		}

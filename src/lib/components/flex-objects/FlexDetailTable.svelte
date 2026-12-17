@@ -192,7 +192,7 @@
 			await reload();
 		} catch (err) {
 			const label = typeof object.__label === 'string' && object.__label ? object.__label : object.key;
-			if (!explainDeleteError(err, label)) toast.error(i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
+			if (!explainDeleteError(err, label)) toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
 			deletingKey = null;
 		}
