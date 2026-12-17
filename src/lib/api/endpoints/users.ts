@@ -193,6 +193,8 @@ export interface UserRowAction {
 	/** Optional confirmation prompt shown before the action runs. */
 	confirm?: string;
 	priority?: number;
+	/** Show only for accounts with a password, or only for those without one. */
+	when?: 'has_password' | 'no_password';
 }
 
 /** The fixed result shape returned by POST /users/{username}/row-action. */
@@ -272,7 +274,8 @@ export async function getUser(username: string): Promise<{ user: UserInfo; etag:
 
 export async function createUser(data: {
 	username: string;
-	password: string;
+	/** Optional: an account created without one is invited to choose it. */
+	password?: string;
 	email: string;
 	fullname?: string;
 	title?: string;

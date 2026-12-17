@@ -16,6 +16,8 @@
 
 	const username = $derived(page.url.searchParams.get('user') ?? '');
 	const token = $derived(page.url.searchParams.get('token') ?? '');
+	// A new account's first password, from the link "Send Invite" emails.
+	const invite = $derived(page.url.searchParams.get('invite') === '1');
 
 	let password = $state('');
 	let confirmPassword = $state('');
@@ -50,7 +52,7 @@
 		loading = true;
 		try {
 			await resetPassword(username, token, password);
-			toast.success(i18n.t('ADMIN_NEXT.RESET.PASSWORD_RESET_SUCCESSFULLY_PLEASE_SIGN'));
+			toast.success(i18n.t(invite ? 'ADMIN_NEXT.RESET.PASSWORD_SET_PLEASE_SIGN' : 'ADMIN_NEXT.RESET.PASSWORD_RESET_SUCCESSFULLY_PLEASE_SIGN'));
 			goto(`${base}/login`);
 		} catch (err: unknown) {
 			if (err && typeof err === 'object' && 'status' in err) {
@@ -72,7 +74,7 @@
 </script>
 
 <svelte:head>
-	<title>{i18n.t('ADMIN_NEXT.RESET.RESET_PASSWORD_GRAV_ADMIN')}</title>
+	<title>{i18n.t(invite ? 'ADMIN_NEXT.RESET.CHOOSE_PASSWORD_GRAV_ADMIN' : 'ADMIN_NEXT.RESET.RESET_PASSWORD_GRAV_ADMIN')}</title>
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-background p-4">
@@ -94,12 +96,12 @@
 			<div class="mb-4">
 				<BrandLogo size="login" />
 			</div>
-			<h1 class="text-2xl font-semibold tracking-tight text-foreground">{i18n.t('ADMIN_NEXT.RESET.RESET_PASSWORD')}</h1>
+			<h1 class="text-2xl font-semibold tracking-tight text-foreground">{i18n.t(invite ? 'ADMIN_NEXT.RESET.CHOOSE_PASSWORD' : 'ADMIN_NEXT.RESET.RESET_PASSWORD')}</h1>
 			<p class="mt-1 text-[0.8125rem] text-muted-foreground">
 				{#if missingParams}
 					{i18n.t('ADMIN_NEXT.RESET.INVALID_LINK')}
 				{:else}
-					{@html i18n.tHtml('ADMIN_NEXT.RESET.NEW_PASSWORD_FOR', { username })}
+					{@html i18n.tHtml(invite ? 'ADMIN_NEXT.RESET.WELCOME_CHOOSE_PASSWORD' : 'ADMIN_NEXT.RESET.NEW_PASSWORD_FOR', { username })}
 				{/if}
 			</p>
 		</div>
@@ -145,7 +147,7 @@
 							{i18n.t('ADMIN_NEXT.RESET.RESETTING')}
 						{:else}
 							<KeyRound size={15} />
-							Reset password
+							{i18n.t(invite ? 'ADMIN_NEXT.USERS.PASSWORD.SET' : 'ADMIN_NEXT.RESET.RESET_PASSWORD')}
 						{/if}
 					</Button>
 				</form>
