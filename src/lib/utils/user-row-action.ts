@@ -26,6 +26,20 @@ export function canRunUserRowActions(user: UserInfo, groups: readonly GroupInfo[
 }
 
 /**
+ * The actions that apply to this account: an action may ask to be shown only
+ * for accounts with a password (Send Password Reset) or only for accounts
+ * without one (Send Invite). An account from an API that doesn't report
+ * `has_password` counts as having one.
+ */
+export function userRowActionsFor(
+	actions: readonly UserRowAction[],
+	user: { has_password?: boolean },
+): UserRowAction[] {
+	const hasPassword = user.has_password !== false;
+	return actions.filter((a) => !a.when || (a.when === 'has_password') === hasPassword);
+}
+
+/**
  * Ask before running a plugin-declared user action (onApiUserListRowActions)
  * that declares a confirmation. The dialog names the account, so the admin can
  * see they picked the right one (the action's own text is the same for every

@@ -28,8 +28,10 @@
 	});
 
 	const passwordResult = $derived(evaluatePassword(password, passwordPolicy.current));
+	// The password is optional: an account created without one gets a Send
+	// Invite button on its page that emails the owner a link to choose it.
 	const canSave = $derived(
-		canWrite('users') && username.length >= 3 && email.length > 0 && passwordResult.allRulesMet,
+		canWrite('users') && username.length >= 3 && email.length > 0 && (password === '' || passwordResult.allRulesMet),
 	);
 
 	async function handleCreate() {
@@ -37,14 +39,14 @@
 		try {
 			await createUser({
 				username,
-				password,
+				password: password || undefined,
 				email,
 				fullname: fullname || undefined,
 				title: title || undefined,
 				state: accountState,
 				access: Object.keys(access).length > 0 ? access : undefined,
 			});
-			toast.success(i18n.t('ADMIN_NEXT.TOASTS.USER_CREATED', { username }));
+			toast.success(i18n.t(password ? 'ADMIN_NEXT.TOASTS.USER_CREATED' : 'ADMIN_NEXT.TOASTS.USER_CREATED_INVITE', { username }));
 			goto(`${base}/users/${encodeURIComponent(username)}`);
 		} catch (err: unknown) {
 			const message = err && typeof err === 'object' && 'message' in err
@@ -163,13 +165,18 @@
 							class="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
 						/>
 					</div>
-					<PasswordField
-						id="password"
-						label="Password *"
-						bind:value={password}
-						policy={passwordPolicy.current}
-						disabled={saving}
-					/>
+					<div>
+						<PasswordField
+							id="password"
+							label={i18n.t('ADMIN_NEXT.USERS.PASSWORD.TITLE')}
+							bind:value={password}
+							policy={passwordPolicy.current}
+							disabled={saving}
+						/>
+						{#if password === ''}
+							<p class="mt-1.5 text-xs text-muted-foreground">{i18n.t('ADMIN_NEXT.USERS.NEW.PASSWORD_OPTIONAL_HELP')}</p>
+						{/if}
+					</div>
 					<div>
 						<label for="state" class="block text-xs font-medium text-muted-foreground">{i18n.t('ADMIN_NEXT.PAGES.HEADER_STATUS')}</label>
 						<select

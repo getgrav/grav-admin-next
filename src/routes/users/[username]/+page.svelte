@@ -7,7 +7,7 @@
 	import { provideFormCommit } from '$lib/utils/form-commit.svelte';
 	import { getUser, updateUser, deleteUser, cancelEmailChange, resendEmailChange, getUserRowActions, executeUserRowAction, type UserInfo, type UserRowAction } from '$lib/api/endpoints/users';
 	import { faIconClass } from '$lib/utils/fa-icon';
-	import { canRunUserRowActions, confirmUserRowAction } from '$lib/utils/user-row-action';
+	import { canRunUserRowActions, confirmUserRowAction, userRowActionsFor } from '$lib/utils/user-row-action';
 	import { emailChangeRefusal, metaMessage } from '$lib/utils/email-change';
 	import { getAllGroups, type GroupInfo } from '$lib/api/endpoints/groups';
 	import { getUserBlueprint } from '$lib/api/endpoints/blueprints';
@@ -738,7 +738,7 @@
 							</Button>
 						{/if}
 						{#if user && canRunUserRowActions(user, allGroups)}
-							{#each userRowActions as action (action.id)}
+							{#each userRowActionsFor(userRowActions, user) as action (action.id)}
 								<!-- A disabled Button takes no pointer events, so the reason it is
 								     disabled is the wrapper's tooltip. -->
 								<span class="inline-flex" title={hasChanges ? i18n.t('ADMIN_NEXT.UNSAVED_INDICATOR.UNSAVED_CHANGES_CLICK_SAVE_TO_PERSIST') : undefined}>

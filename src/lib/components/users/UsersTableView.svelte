@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { linkClick } from '$lib/utils/navLink';
 	import type { UserInfo, UserColumn, UserRowAction } from '$lib/api/endpoints/users';
+	import { userRowActionsFor } from '$lib/utils/user-row-action';
 	import type { FlexDetailConfig } from '$lib/api/endpoints/flexObjects';
 	import { resolveAvatarUrl } from '$lib/utils/avatar';
 	import { auth } from '$lib/stores/auth.svelte';
@@ -235,7 +236,7 @@
 					{/each}
 					<td class="px-4 py-2 text-end">
 						<div class="inline-flex items-center gap-1">
-							{#each canRunRowActions(user) ? rowActions : [] as action (action.id)}
+							{#each canRunRowActions(user) ? userRowActionsFor(rowActions, user) : [] as action (action.id)}
 								{@const running = runningRowAction === `${user.username}:${action.id}`}
 								<button
 									class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"

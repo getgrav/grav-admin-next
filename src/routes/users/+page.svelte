@@ -13,7 +13,7 @@
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import { toast } from 'svelte-sonner';
 	import { faIconClass } from '$lib/utils/fa-icon';
-	import { canRunUserRowActions, confirmUserRowAction } from '$lib/utils/user-row-action';
+	import { canRunUserRowActions, confirmUserRowAction, userRowActionsFor } from '$lib/utils/user-row-action';
 	import {
 		Search, User, Plus, Loader2,
 		Mail, MailPlus, Shield, ShieldCheck, ShieldOff, BadgeCheck,
@@ -692,7 +692,7 @@
 								<!-- Plugin-declared actions (onApiUserListRowActions), icon only like the
 								     table rows' and Delete. The server lists only the ones the caller may
 								     run, and checks again when one runs. -->
-								{#each canRunUserRowActions(selectedUser, siteGroups) ? userRowActions : [] as action (action.id)}
+								{#each canRunUserRowActions(selectedUser, siteGroups) ? userRowActionsFor(userRowActions, selectedUser) : [] as action (action.id)}
 									{@const running = runningRowAction === `${selectedUser.username}:${action.id}`}
 									<button
 										type="button"
