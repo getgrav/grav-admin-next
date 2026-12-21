@@ -74,7 +74,7 @@
 <div bind:this={sentinel} class="h-0 w-full shrink-0" aria-hidden="true"></div>
 <div
 	bind:this={headerEl}
-	class="sticky top-0 z-10 bg-background transition-[border-color,box-shadow] duration-200
+	class="sticky top-0 z-20 bg-background transition-[border-color,box-shadow] duration-200
 		{scrolled && !noBorder ? 'border-b border-border shadow-sm' : 'border-b border-transparent'}
 		{className}"
 >
