@@ -2926,13 +2926,15 @@
 				</div>
 			</div>
 
-			<!-- iframe -->
+			<!-- The page runs its scripts but stays apart from the admin: without
+			     allow-same-origin it can't reach this window, its storage or the
+			     API. The API plugin gives the page its fonts and storage back. -->
 			<div class="flex-1 bg-white">
 				<iframe
 					src={frontendPreviewUrl}
 					title={i18n.t('ADMIN_NEXT.PAGES.EDIT.PAGE_PREVIEW')}
 					class="h-full w-full border-0"
-					sandbox="allow-same-origin allow-scripts allow-forms"
+					sandbox="allow-scripts allow-forms"
 				></iframe>
 			</div>
 		</div>
