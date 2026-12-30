@@ -13,3 +13,7 @@ test('underscore codes are canonicalized like hyphenated ones', () => {
 	assert.equal(normalizeLang('pt-br'), 'pt-BR');
 	assert.equal(normalizeLang('en'), 'en-US');
 });
+
+test('plain Persian maps to the fa-IR file', () => {
+	assert.equal(normalizeLang('fa'), 'fa-IR');
+});

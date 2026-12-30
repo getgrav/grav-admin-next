@@ -20,6 +20,7 @@ const ALIASES: Record<string, string> = {
 	de: 'de-DE',
 	es: 'es-ES',
 	'es-mx': 'es-MX',
+	fa: 'fa-IR',
 	fi: 'fi-FI',
 	fr: 'fr-FR',
 	'fr-ca': 'fr-CA',
