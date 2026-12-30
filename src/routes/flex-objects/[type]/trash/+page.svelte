@@ -17,6 +17,7 @@
 		restoreWithFeedback,
 		trashTitleOf,
 	} from '$lib/stores/flexTrash.svelte';
+	import { flexViewQuery } from '$lib/utils/flex-list-return';
 	import { readTrashSettings, restoreLines, restoreNeedsConfirm, type TrashDetail, type TrashItem } from '$lib/utils/flex-trash';
 	import { timeAgo } from '$lib/utils/time-ago';
 	import { Button } from '$lib/components/ui/button';
@@ -299,7 +300,7 @@
 					<div class="min-w-0">
 						{#if !scrolled}
 							<a
-								href="{base}/flex-objects/{type}"
+								href="{base}/flex-objects/{type}{flexViewQuery(type)}"
 								class="mb-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
 							>
 								<DirectionalIcon name="chevron-back" size={12} />
@@ -364,7 +365,7 @@
 						? i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.OFF_MESSAGE', { title })
 						: i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.OFF_OLD_SERVER')}
 				</p>
-				<Button variant="outline" size="sm" class="mt-4" onclick={() => goto(`${base}/flex-objects/${type}`)}>
+				<Button variant="outline" size="sm" class="mt-4" onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}>
 					{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.BACK_TO', { title })}
 				</Button>
 			</div>
@@ -381,7 +382,7 @@
 				</div>
 				<h2 class="text-base font-medium text-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.EMPTY_STATE_TITLE')}</h2>
 				<p class="mt-1 text-sm text-muted-foreground">{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.KEPT_FOR', { days: trash?.days ?? 0 })}</p>
-				<Button variant="outline" size="sm" class="mt-4" onclick={() => goto(`${base}/flex-objects/${type}`)}>
+				<Button variant="outline" size="sm" class="mt-4" onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}>
 					{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.TRASH.BACK_TO', { title })}
 				</Button>
 			</div>

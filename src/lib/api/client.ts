@@ -4,6 +4,7 @@ import { authSession, type PendingRequest } from '$lib/stores/auth-session.svelt
 import { invalidations } from '$lib/stores/invalidation.svelte';
 import { debug, parseServerTiming } from '$lib/stores/debug.svelte';
 import { i18n } from '$lib/stores/i18n.svelte';
+import { errorText } from '$lib/utils/api-error-body';
 import {
 	OVERRIDABLE_METHODS,
 	SERVER_PAGE_CODE,
@@ -40,10 +41,10 @@ const DEMO_BLOCKED_CODE = 'demo_mode_write_blocked';
  * server string. Matches on the stable `code`, not the (localizable) title.
  */
 function buildApiError(body: unknown, response: Response): ApiError {
-	const error: ApiError = (body as ApiError) ?? {
+	const error: ApiError = {
 		status: response.status,
-		title: response.statusText,
-		detail: `Request failed with status ${response.status}`,
+		...(body && typeof body === 'object' && !Array.isArray(body) ? (body as Partial<ApiError>) : {}),
+		...errorText(body, response.status, response.statusText),
 	};
 	if (response.status === 403 && error.code === DEMO_BLOCKED_CODE) {
 		error.detail = i18n.t('ADMIN_NEXT.TOASTS.DEMO_MODE_BLOCKED');

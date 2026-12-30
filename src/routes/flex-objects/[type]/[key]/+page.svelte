@@ -19,6 +19,7 @@
 	import { scrollToFirstError, validateFieldAt, validateRequiredFields, stableJson } from '$lib/utils/blueprint-validation';
 	import { apiFieldErrors } from '$lib/utils/api-field-errors';
 	import { renderFlexTitle } from '$lib/utils/flex-title';
+	import { flexViewQuery } from '$lib/utils/flex-list-return';
 	import UnsavedChangesModal from '$lib/components/ui/UnsavedChangesModal.svelte';
 	import UnsavedIndicator from '$lib/components/ui/UnsavedIndicator.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -364,7 +365,7 @@
 				// "Save and start another" - previously a no-op on this screen.
 				goto(`${base}/flex-objects/${type}/new`);
 			} else if (follow && afterSave === 'list') {
-				goto(`${base}/flex-objects/${type}`);
+				goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`);
 			}
 		} catch (err: unknown) {
 			if (
@@ -411,7 +412,7 @@
 		deleting = true;
 		try {
 			await deleteFlexObject(type, key, editTitle || key, choice, metadata?.can ? { canRestore: metadata.can.create } : {});
-			goto(`${base}/flex-objects/${type}`);
+			goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`);
 		} catch (err) {
 			if (!explainDeleteError(err, editTitle)) toast.error(err instanceof Error && err.message ? err.message : i18n.t('ADMIN_NEXT.FLEX_OBJECTS.FAILED_TO_DELETE_OBJECT'));
 		} finally {
@@ -571,7 +572,7 @@
 						<button
 							type="button"
 							class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-							onclick={() => goto(`${base}/flex-objects/${type}`)}
+							onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}
 						>
 							<DirectionalIcon name="arrow-back" size={16} />
 						</button>
@@ -677,7 +678,7 @@
 					variant="outline"
 					size="sm"
 					class="mt-3"
-					onclick={() => goto(`${base}/flex-objects/${type}`)}
+					onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}
 				>
 					{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.BACK_TO_LIST')}
 				</Button>

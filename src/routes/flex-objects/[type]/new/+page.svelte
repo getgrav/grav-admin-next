@@ -22,6 +22,7 @@
 	import BlueprintForm from '$lib/components/blueprint/BlueprintForm.svelte';
 	import { checkRequiredOrToast, scrollToFirstError, validateFieldAt, stableJson } from '$lib/utils/blueprint-validation';
 	import { renderFlexTitle } from '$lib/utils/flex-title';
+	import { flexViewQuery } from '$lib/utils/flex-list-return';
 	import { Button } from '$lib/components/ui/button';
 	import StickyHeader from '$lib/components/ui/StickyHeader.svelte';
 	import { toast } from 'svelte-sonner';
@@ -274,7 +275,7 @@
 				configData = blueprint ? seedForm(blueprint.fields) : {};
 				startDraft();
 			} else if (afterSave === 'list') {
-				goto(`${base}/flex-objects/${type}`);
+				goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`);
 			} else {
 				// 'edit' — go to edit page
 				goto(`${base}/flex-objects/${type}/${created.key}`);
@@ -319,7 +320,7 @@
 						<button
 							type="button"
 							class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-							onclick={() => goto(`${base}/flex-objects/${type}`)}
+							onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}
 						>
 							<DirectionalIcon name="arrow-back" size={16} />
 						</button>
@@ -361,7 +362,7 @@
 					variant="outline"
 					size="sm"
 					class="mt-3"
-					onclick={() => goto(`${base}/flex-objects/${type}`)}
+					onclick={() => goto(`${base}/flex-objects/${type}${flexViewQuery(type)}`)}
 				>
 					{i18n.t('ADMIN_NEXT.FLEX_OBJECTS.NEW.BACK_TO_LIST')}
 				</Button>

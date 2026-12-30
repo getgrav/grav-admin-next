@@ -67,6 +67,7 @@
 		type FlexTranslationStatus,
 		type ListTranslation,
 	} from '$lib/utils/flex-i18n';
+	import { rememberFlexFocus, rememberFlexView, takeFlexFocus } from '$lib/utils/flex-list-return';
 	import { contentLang } from '$lib/stores/contentLang.svelte';
 	import LanguageSwitcher from '$lib/components/ui/LanguageSwitcher.svelte';
 	import { tick, untrack } from 'svelte';
@@ -395,6 +396,7 @@
 	/** Keep the address bar in step with the list, without adding history entries. */
 	function syncUrl() {
 		const qs = toQueryString({ ...stateToParams(currentState(), listDefaults), ...listLangParams({ untranslated }) });
+		rememberFlexView(type, qs);
 		const next = `${page.url.pathname}${qs ? `?${qs}` : ''}`;
 		// Compare with the address bar: `page.url` keeps the address the page was entered with
 		// and doesn't follow `replaceState`, so it would skip a change back to that address.
@@ -434,6 +436,7 @@
 			// Back from an object restores the same view.
 			applyState(paramsToState(page.url.searchParams, listDefaults, filterKinds));
 			await loadObjects();
+			if (requested === type) await scrollToOpened(takeFlexFocus(requested));
 		} catch (err) {
 			if (requested !== type) return;
 			directory = null;
@@ -441,6 +444,13 @@
 			loadError = { status, message: err instanceof Error ? err.message : '' };
 			loading = false;
 		}
+	}
+
+	/** Back from an object: bring its row into view, if this page still lists it. */
+	async function scrollToOpened(key: string | null) {
+		if (key === null) return;
+		await tick();
+		document.querySelector(`[data-flex-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'center' });
 	}
 
 	async function loadObjects() {
@@ -560,6 +570,7 @@
 	}
 
 	function openEdit(key: string) {
+		rememberFlexFocus(type, key);
 		goto(editHref(key));
 	}
 
@@ -1133,7 +1144,7 @@
 							{#each data.objects as obj (obj.key)}
 								{@const isSelected = selected.includes(obj.key)}
 								{@const localValue = detailValue(obj)}
-								<tr class="group border-b border-border transition-colors {isSelected ? 'bg-primary/5' : 'hover:bg-muted/50'}">
+								<tr data-flex-key={obj.key} class="group border-b border-border transition-colors {isSelected ? 'bg-primary/5' : 'hover:bg-muted/50'}">
 									{#if selectable}
 										<td class="w-10 ps-4 pe-1 py-2.5">
 											<button
