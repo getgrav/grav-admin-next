@@ -31,6 +31,8 @@
 	 * than the browser's locale: the admin has never picked date conventions up
 	 * from the visitor's machine, and a setting the operator controls is easier
 	 * to reason about than one that changes with whoever is logged in.
+	 * It also decides the first day of the week in the calendar: Sunday for
+	 * `en-US`, Monday for `en-GB` (getgrav/grav#4495).
 	 */
 	const locale = $derived(i18n.lang || 'en-US');
 
@@ -81,7 +83,6 @@
 		hourCycle={24}
 		{locale}
 		{placeholder}
-		weekStartsOn={1}
 		fixedWeeks={true}
 		disabled={field.disabled}
 		readonly={field.readonly}
