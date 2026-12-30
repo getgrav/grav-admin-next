@@ -563,9 +563,10 @@ export async function movePageWithEtag(route: string, body: { parent: string; sl
 	return { page: data, etag: extractEtag(headers) };
 }
 
-export async function copyPage(route: string, destination: string): Promise<PageDetail> {
+/** `published` writes the copy's own published state; left out, it keeps the source's. */
+export async function copyPage(route: string, destination: string, options?: { published?: boolean }): Promise<PageDetail> {
 	const cleanRoute = route.startsWith('/') ? route.slice(1) : route;
-	return api.post<PageDetail>(`/pages/${cleanRoute}/copy`, { route: destination });
+	return api.post<PageDetail>(`/pages/${cleanRoute}/copy`, { route: destination, ...options });
 }
 
 /**
@@ -574,6 +575,9 @@ export async function copyPage(route: string, destination: string): Promise<Page
  * then bump the trailing number in the title (or append ` 2`). Used by the
  * pages list/tree/columns hover actions and by the page editor's Copy button
  * so all four paths yield the same on-disk + frontmatter result.
+ *
+ * The copy starts unpublished, so an unfinished duplicate is never live
+ * (getgrav/grav#4496).
  */
 export async function duplicatePage(page: Pick<PageSummary, 'route' | 'raw_route' | 'slug' | 'title'>, lang?: string): Promise<PageDetail> {
 	const sourceRoute = pageApiRoute(page);
@@ -591,7 +595,7 @@ export async function duplicatePage(page: Pick<PageSummary, 'route' | 'raw_route
 	const newSlug = `${baseSlug}-${n}`;
 	const destination = parentRoute === '/' ? `/${newSlug}` : `${parentRoute}/${newSlug}`;
 
-	const newPage = await copyPage(sourceRoute, destination);
+	const newPage = await copyPage(sourceRoute, destination, { published: false });
 
 	// Increment a trailing number in the title (matches admin-classic). Title
 	// bump is best-effort: a failure here still leaves the duplicated folder
