@@ -38,10 +38,11 @@ export const OVERRIDABLE_METHODS = new Set(['DELETE', 'PATCH', 'PUT']);
  * configs answer 405. Apache on shared hosting (OVH, for one) answers its stock
  * "403 You don't have permission to access this resource." page, which Grav
  * never writes: the API's own 403 is always JSON (getgrav/grav-plugin-admin2#219).
+ * Others send a 403 with no body at all (getgrav/grav-plugin-admin2#247).
  * 501 is Apache's answer to a method it doesn't implement; Grav never sends it.
  */
 export function isMethodRefusal(method: string, status: number, text: string): boolean {
 	if (!OVERRIDABLE_METHODS.has(method.toUpperCase())) return false;
 	if (status === 405 || status === 501) return true;
-	return status === 403 && isServerPageRejection(status, text);
+	return status === 403 && (text.trim() === '' || isServerPageRejection(status, text));
 }

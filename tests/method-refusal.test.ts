@@ -20,6 +20,13 @@ test("Apache's own 403 page on a PATCH or DELETE is a method refusal", () => {
 	assert.equal(isMethodRefusal('PUT', 403, APACHE_403), true);
 });
 
+// getgrav/grav-plugin-admin2#247: the host answered a page save with a bare 403
+test('an empty 403 on a PATCH or DELETE is a method refusal, as Grav never sends one', () => {
+	assert.equal(isMethodRefusal('PATCH', 403, ''), true);
+	assert.equal(isMethodRefusal('DELETE', 403, ' \n'), true);
+	assert.equal(isMethodRefusal('POST', 403, ''), false);
+});
+
 test('a 405 on a mutation verb is still a method refusal, whatever the body', () => {
 	assert.equal(isMethodRefusal('DELETE', 405, ''), true);
 	assert.equal(isMethodRefusal('PATCH', 405, GRAV_403), true);

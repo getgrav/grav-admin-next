@@ -111,6 +111,16 @@ interface ApiEnvelope {
 	meta?: unknown;
 }
 
+/** The same explanation as an error, for a reply the API didn't write. */
+function serverPageError(status: number): ApiError {
+	return {
+		status,
+		title: i18n.t('ADMIN_NEXT.API_CLIENT.SERVER_PAGE_TITLE'),
+		detail: serverPageMessage(status),
+		code: SERVER_PAGE_CODE,
+	};
+}
+
 /**
  * Read a response body as JSON. An empty body reads as `null`, as before.
  *
@@ -127,7 +137,10 @@ interface ApiEnvelope {
  */
 async function readJsonBody(response: Response, method: string, path: string): Promise<unknown> {
 	const text = await response.text();
-	if (text.trim() === '') return null;
+	if (text.trim() === '') {
+		// The API explains every 403 in JSON, so an empty one is the web server's
+		return response.status === 403 ? serverPageError(response.status) : null;
+	}
 	try {
 		return JSON.parse(text);
 	} catch (err) {
@@ -143,12 +156,7 @@ async function readJsonBody(response: Response, method: string, path: string): P
 			// A 4xx page the web server or its firewall wrote, not the API
 			// (getgrav/grav#4362). Becomes the error itself via buildApiError.
 			if (isServerPageRejection(response.status, text)) {
-				return {
-					status: response.status,
-					title: i18n.t('ADMIN_NEXT.API_CLIENT.SERVER_PAGE_TITLE'),
-					detail: serverPageMessage(response.status),
-					code: SERVER_PAGE_CODE,
-				} satisfies ApiError;
+				return serverPageError(response.status);
 			}
 			return null;
 		}
