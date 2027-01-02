@@ -70,9 +70,10 @@ import { formReadonly } from '../readonly';
 	// the file, file is gone).
 	const formCommit = useFormCommit();
 
-	// Paths the user has clicked ✕ on but haven't been saved yet. Committed
-	// via formCommit.register() when the containing form saves.
-	const pendingDeletes = new Set<string>();
+	// Paths the user has clicked ✕ on but haven't been saved yet, each with the
+	// scope it was removed in. Committed via formCommit.register() when the
+	// containing form saves.
+	const pendingDeletes = new Map<string, string>();
 
 	// Filenames uploaded in this session. The "auto-remove dangling entries"
 	// effect reconciles the field value against the object's media list, but
@@ -102,6 +103,13 @@ import { formReadonly } from '../readonly';
 	);
 	const useObjectMediaForSelf = $derived(isSelfDestination && !!mediaApiBase);
 	const useBlueprintUpload = $derived(destination !== '' && !useObjectMediaForSelf);
+	// On a page, only files in the page's own folder go when they are removed.
+	// A `media://` or other shared folder can hold a file that several pages
+	// use (a copied page keeps the same values), so those stay.
+	const deletesRemovedFiles = $derived(
+		useBlueprintUpload &&
+			(/^(self@|@self)/.test(destination) || !getBlueprintScope?.().startsWith('pages/')),
+	);
 
 	let uploading = $state(false);
 	let uploadProgress = $state(0);
@@ -462,8 +470,8 @@ import { formReadonly } from '../readonly';
 		// references the file — so the file must still exist, or the form
 		// will show a broken reference. Page-media uploads are managed by
 		// the page itself and don't queue for deletion.
-		if (useBlueprintUpload && removedPath) {
-			pendingDeletes.add(removedPath);
+		if (deletesRemovedFiles && removedPath) {
+			pendingDeletes.set(removedPath, getBlueprintScope?.() ?? '');
 		}
 
 		// A create-screen draft: take the file out of the draft so it doesn't
@@ -479,13 +487,25 @@ import { formReadonly } from '../readonly';
 		if (!formCommit) return;
 		return formCommit.register(async () => {
 			if (pendingDeletes.size === 0) return;
-			const paths = [...pendingDeletes];
+			const scope = getBlueprintScope?.() ?? '';
+			const owner = { field: field.name, scope };
+			// Leave out a file that is back in the field (an undo, or the same file
+			// uploaded again) and one removed on a page that was left without saving.
+			const inUse = new Set(fileEntries.map((e) => e.entry.path));
+			const paths = [...pendingDeletes]
+				.filter(([path, removedIn]) => removedIn === scope && !inUse.has(path))
+				.map(([path]) => path);
 			pendingDeletes.clear();
-			const { deleteBlueprintFile } = await import('$lib/api/endpoints/media');
-			const owner = { field: field.name, scope: getBlueprintScope?.() ?? '' };
+			const { deleteBlueprintFile, getPageMedia } = await import('$lib/api/endpoints/media');
 			for (const path of paths) {
 				try {
 					await deleteBlueprintFile(path, owner);
+					// A file in the page folder itself is also in the page's media list.
+					const name = path.split('/').pop();
+					if (isSelfDestination && mediaCtx?.items.some((m) => m.filename === name)) {
+						const base = getRoute?.();
+						if (base) mediaCtx.update(await getPageMedia(base));
+					}
 				} catch (err) {
 					console.warn('[FileField] Failed to delete file on server:', err);
 				}

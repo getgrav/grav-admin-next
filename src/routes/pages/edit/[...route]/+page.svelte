@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { i18n } from '$lib/stores/i18n.svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { setContext, untrack } from 'svelte';
 	import { getPageWithEtag, updatePage, deletePage, movePageWithEtag, duplicatePage, getChildren, getPagePreviewToken, pageApiRoute } from '$lib/api/endpoints/pages';
@@ -41,6 +41,7 @@
 	import UnsavedChangesModal from '$lib/components/ui/UnsavedChangesModal.svelte';
 	import UnsavedIndicator from '$lib/components/ui/UnsavedIndicator.svelte';
 	import { createUnsavedGuard } from '$lib/utils/unsaved-guard.svelte';
+	import { provideFormCommit } from '$lib/utils/form-commit.svelte';
 	import { pageEditUrl } from '$lib/utils/pageEditUrl';
 	import { pageStatus } from '$lib/utils/pageStatus';
 	import { publishedOverridesDates } from '$lib/utils/publish-dates';
@@ -95,6 +96,13 @@
 	setContext('pageRoute', () => route);
 	// Scope for blueprint-upload destination resolution (`self@:` → page dir).
 	setContext('blueprintScope', () => 'pages/' + route.replace(/^\//, ''));
+	// File fields delete the files removed from them once the page is saved.
+	// With auto-save on, that waits until the page is left: every change is
+	// saved within a second, and Undo has to be able to bring the file back.
+	const formCommit = provideFormCommit();
+	beforeNavigate(({ willUnload }) => {
+		if (prefs.autoSaveEnabled && !willUnload && !readOnly && !hasChanges) void formCommit.emit();
+	});
 	// Expose page route globally for custom field web components (e.g., editor-pro)
 	$effect(() => {
 		window.__GRAV_PAGE_ROUTE = route;
@@ -1736,6 +1744,9 @@
 				if (prefs.editorMode === 'expert') {
 					expertFrontmatterOriginal = expertFrontmatter;
 				}
+
+				// Before a move, while the files are still where the fields say.
+				if (!prefs.autoSaveEnabled) await formCommit.emit();
 			}
 
 			// Phase 2: Move page if slug or parent changed (expert mode)
