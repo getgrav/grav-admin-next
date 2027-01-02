@@ -216,7 +216,8 @@
 	/** Drop the redaction sentinel so saving never writes it over a real secret. */
 	function stripRedacted(obj: unknown): unknown {
 		if (typeof obj === 'string') return obj === REDACTED ? undefined : obj;
-		if (Array.isArray(obj)) return obj.map(stripRedacted);
+		// List items keep theirs: it tells the API which items have a saved secret.
+		if (Array.isArray(obj)) return obj;
 		if (obj && typeof obj === 'object') {
 			const result: Record<string, unknown> = {};
 			for (const [key, value] of Object.entries(obj)) {
